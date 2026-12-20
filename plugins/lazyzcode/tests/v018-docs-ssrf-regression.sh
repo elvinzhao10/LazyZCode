@@ -28,7 +28,7 @@ case "$url" in
         printf '%s\n' '{"version":"1.2.3","description":"npm package","homepage":"http://127.0.0.1:9/","repository":{"url":"http://127.0.0.1:9/repo"},"readme":"short README"}'
         ;;
     'https://pypi.org/pypi/fastapi/json')
-        printf '%s\n' '{"info":{"version":"2.0.0","summary":"PyPI package","description":"PyPI README is safely returned from registry metadata.","home_page":"http://127.0.0.1:9/","project_urls":{"Documentation":"http://127.0.0.1:9/docs"}}}'
+        printf '%s\n' '{"info":{"version":"2.0.1","summary":"PyPI package","description":"PyPI README is safely returned from registry metadata.","home_page":"http://127.0.0.1:9/","project_urls":{"Documentation":"http://127.0.0.1:9/docs"}}}'
         ;;
     *)
         printf 'unexpected curl URL: %s\n' "$url" >&2
@@ -66,7 +66,7 @@ assert_registry_only() {
 npm_response="$(rpc '@scope/name' npm)"
 printf '%s' "$npm_response" | grep -q 'npm package'
 assert_registry_only 1
-grep -Fx -- '-sS --proto =https --proto-redir =https --max-redirs 0 --max-time 20 -A lazyzcode-docs/2.0.0 https://registry.npmjs.org/@scope/name/latest' "$CALLS" >/dev/null
+grep -Fx -- '-sS --proto =https --proto-redir =https --max-redirs 0 --max-time 20 -A lazyzcode-docs/2.0.1 https://registry.npmjs.org/@scope/name/latest' "$CALLS" >/dev/null
 
 # Given: a PyPI name and loopback URLs in untrusted registry metadata.
 # When: the real launcher is called.
@@ -75,7 +75,7 @@ grep -Fx -- '-sS --proto =https --proto-redir =https --max-redirs 0 --max-time 2
 pypi_response="$(rpc fastapi pypi)"
 printf '%s' "$pypi_response" | grep -q 'PyPI package'
 assert_registry_only 1
-grep -Fx -- '-sS --proto =https --proto-redir =https --max-redirs 0 --max-time 20 -A lazyzcode-docs/2.0.0 https://pypi.org/pypi/fastapi/json' "$CALLS" >/dev/null
+grep -Fx -- '-sS --proto =https --proto-redir =https --max-redirs 0 --max-time 20 -A lazyzcode-docs/2.0.1 https://pypi.org/pypi/fastapi/json' "$CALLS" >/dev/null
 
 # Given: hostile or malformed library values.
 # When: each is sent to its relevant registry resolver.

@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.0.1] — Patch release
+
+- Align the optional TypeScript LSP provider metadata with the updated dependency lock.
+- Verify release version parity and publish checksums for the source archive.
+
 ## [2.0.0] — Release candidate
 
 - Visual project workspace for engineering, research and operations.

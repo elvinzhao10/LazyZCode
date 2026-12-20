@@ -1,6 +1,6 @@
 # Host routes
 
-## 2.0.0 installation and upgrade checklist
+## 2.0.1 installation and upgrade checklist
 
 1. Select the supported route for your installed ZCode client. Use official host documentation for account configuration.
 2. Select an explicitly supplied checksummed local candidate, or an immutable published release. Keep the previous package and its receipt for recovery.

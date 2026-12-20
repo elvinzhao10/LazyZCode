@@ -1,6 +1,6 @@
 {
   "name": "@lazyseries/lazyzcode-lsp-typescript",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "description": "Locked TypeScript LSP provider for LazyZCode.",
   "engines": {
@@ -8,6 +8,6 @@
   },
   "dependencies": {
     "typescript": "6.0.3",
-    "typescript-language-server": "6.0.2"
+    "typescript-language-server": "6.1.0"
   }
 }

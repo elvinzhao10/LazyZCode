@@ -65,11 +65,14 @@ jobs:
             exit 1
           fi
           bash "$archive_root/plugins/lazyzcode/tests/publication-regression.sh"
+          shasum -a 256 "$asset_name" > SHA256SUMS
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: release-package-${{ env.RELEASE_TAG }}
-          path: lazyzcode-${{ env.RELEASE_TAG }}.tar.gz
+          path: |
+            lazyzcode-${{ env.RELEASE_TAG }}.tar.gz
+            SHA256SUMS
           if-no-files-found: error
 
   verify-lifecycle:
@@ -155,14 +158,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           asset_name="lazyzcode-${RELEASE_TAG}.tar.gz"
+          sha256sum --check SHA256SUMS
+          assets=("$asset_name" SHA256SUMS)
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            if gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' | grep -Fxq "$asset_name"; then
-              echo "Release $RELEASE_TAG already contains $asset_name; leaving it unchanged."
-            else
-              gh release upload "$RELEASE_TAG" "$asset_name"
+            existing="$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')"
+            downloaded="$(mktemp -d)"
+            trap 'rm -rf "$downloaded"' EXIT
+            missing=()
+            for asset in "${assets[@]}"; do
+              if grep -Fxq "$asset" <<< "$existing"; then
+                gh release download "$RELEASE_TAG" --pattern "$asset" --dir "$downloaded"
+                cmp "$asset" "$downloaded/$asset"
+              else
+                missing+=("$asset")
+              fi
+            done
+            if (( ${#missing[@]} )); then
+              gh release upload "$RELEASE_TAG" "${missing[@]}"
             fi
           else
-            gh release create "$RELEASE_TAG" "$asset_name" \
+            gh release create "$RELEASE_TAG" "${assets[@]}" \
               --verify-tag \
               --notes-file RELEASE_NOTES.md \
               --title "LazyZCode $RELEASE_TAG"
