@@ -1,8 +1,22 @@
 # Technical architecture guide
 
-The current package version is [v1.4.1](../RELEASE_NOTES.md). Package
-verification and fresh native-host acceptance are separate; host acceptance
-remains pending.
+## Start here for 2.0.0
+
+[Host versions and observed compatibility](reference/host-status-2.0.0.md).
+
+- [Quick start and screenshots](../README.md)
+- [2.0 workflows, Canvas and benchmark](reference/workflows-2.0.0.md)
+- [Install, update and verify](03-install-and-host-verification.md)
+- [Workflow playbooks](04-workflow-playbooks.md)
+- [Native host routes](reference/host-routes.md)
+- [Release notes and rollback](../RELEASE_NOTES.md)
+- [Official host documentation](https://zcode.z.ai/cn/docs/plugin)
+
+The sections below include architectural and historical references. The release notes identify the latest candidate and its validation boundary.
+
+
+The current package version is [v2.0.0](../RELEASE_NOTES.md). Package
+verification and fresh native-host acceptance are separate. See the [2.0.0 host status](reference/host-status-2.0.0.md) for the observed integration boundary.
 
 This tree explains how LazyZCode is built. It is a source-reading guide, not
 an installation manual: each page names the executable boundary, the data it

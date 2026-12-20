@@ -18,7 +18,7 @@ NOTES_FILE=$(mktemp "${TMPDIR:-/tmp}/lazyzcode-session-start.XXXXXX")
 trap 'rm -f "$NOTES_FILE" "$HOOK_INPUT_FILE"' EXIT
 note() { printf '%s\n' "$1" >>"$NOTES_FILE"; }
 
-note "(LazyZCode v1.4.1): Session starting — checking project state..."
+note "(LazyZCode v2.0.0): Session starting — checking project state..."
 
 # --- Bootstrap the .lazyzcode/ directory tree so skills/agents that read
 # plans/, context/, drafts/, or runs/ don't crash on a fresh workspace.
@@ -104,45 +104,39 @@ fi
 
 # --- Active run summary ---
 RUNS_DIR="$CWD/.lazyzcode/runs"
-if [ -d "$RUNS_DIR" ]; then
-    for run_dir in "$RUNS_DIR"/*/; do
-        state_file="${run_dir}state.json"
-        if [ -f "$state_file" ]; then
-            STATUS=$(python3 - "$state_file" <<'PY' 2>/dev/null || echo ""
-import json, sys
-try:
-    d = json.load(open(sys.argv[1]))
-except Exception:
-    raise SystemExit(1)
-print(d.get('status', ''))
-PY
-)
-            if [ "$STATUS" = "active" ] || [ "$STATUS" = "paused" ] || [ "$STATUS" = "executing" ] || [ "$STATUS" = "verifying" ] || [ "$STATUS" = "reviewing" ]; then
-                PLAN=$(python3 - "$state_file" <<'PY' 2>/dev/null || echo "unknown"
-import json, sys
-try:
-    d = json.load(open(sys.argv[1]))
-except Exception:
-    raise SystemExit(1)
-print(d.get('plan_name', ''))
-PY
-)
-                PROGRESS=$(python3 - "$state_file" <<'PY' 2>/dev/null || echo "?/?"
-import json, sys
-try:
-    d = json.load(open(sys.argv[1]))
-except Exception:
-    raise SystemExit(1)
-p = d.get('progress', {})
-print(f"{p.get('completed_checkboxes', p.get('completed', 0))}/{p.get('total_checkboxes', p.get('total', 0))}")
-PY
-)
-                note "(LazyZCode): Active run found: $PLAN (status: $STATUS, progress: $PROGRESS)"
-                note "(LazyZCode): Run /lazy-start-work or ask to continue the planned work."
-                break
-            fi
-        fi
-    done
+run_dirs=("$RUNS_DIR"/*/)
+if [ -d "${run_dirs[0]:-}" ]; then
+    # Preserve shell glob ordering without starting a Python process per run.
+    ACTIVE_RUN=$(printf '%s\0' "${run_dirs[@]}" | python3 -c '
+import json, os, sys
+
+for raw_dir in sys.stdin.buffer.read().split(b"\0"):
+    if not raw_dir:
+        continue
+    state_file = os.path.join(os.fsdecode(raw_dir), "state.json")
+    if not os.path.isfile(state_file):
+        continue
+    try:
+        with open(state_file) as handle:
+            state = json.load(handle)
+        status = str(state.get("status", "")).rstrip("\n")
+    except (OSError, ValueError, AttributeError, RecursionError):
+        continue
+    if status not in ("active", "paused", "executing", "verifying", "reviewing"):
+        continue
+    plan = str(state.get("plan_name", "")).rstrip("\n")
+    progress = state.get("progress", {})
+    try:
+        completed = progress.get("completed_checkboxes", progress.get("completed", 0))
+        total = progress.get("total_checkboxes", progress.get("total", 0))
+        progress_text = f"{completed}/{total}".rstrip("\n")
+    except AttributeError:
+        progress_text = "?/?"
+    print(f"(LazyZCode): Active run found: {plan} (status: {status}, progress: {progress_text})")
+    print("(LazyZCode): Run /lazy-start-work or ask to continue the planned work.")
+    break
+' 2>/dev/null || true)
+    [ -n "$ACTIVE_RUN" ] && note "$ACTIVE_RUN"
 fi
 
 # --- Emit strict JSON only: {"additionalContext": "<summary text>"} ---

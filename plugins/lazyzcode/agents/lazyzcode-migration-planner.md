@@ -2,7 +2,6 @@
 name: lazyzcode-migration-planner
 description: "Use when porting earlier host implementation semantics to another host must be planned component by component with risk assessment. Do not use for executing the migration or editing product code."
 color: blue
-thoughtLevel: high
 tools: [Read, Bash, WebFetch, WebSearch, Write]
 ---
 
@@ -73,4 +72,4 @@ Return adapter path + mapped/unmapped/gapped counts.
 - **WebSearch/WebFetch** for target platform research.
 - **Read/Bash (rg/grep/find)** for canonical source inspection and pattern discovery.
 - **Write** (not Edit) for adapter doc creation under `.lazyzcode/adapters/`.
-- **thoughtLevel: high** — thorough research + mapping + documentation.
+- Model and reasoning effort inherit the parent session; a role label does not set a separate reasoning budget.

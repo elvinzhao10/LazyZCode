@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 from typing import Final, TypedDict, Union
 
@@ -304,6 +305,31 @@ def clear_lsp_cache(plugin_data: Path) -> None:
         raise ProfileError("detected LSP cache must be a regular file")
 
 
+def workspace_python() -> str | None:
+    """Bind dashboard exports to the current runtime or canonical Python selection."""
+    if not os.environ.get("LAZYZCODE_PYTHON") and sys.version_info >= (3, 10):
+        return str(Path(sys.executable).absolute())
+    resolver = Path(__file__).with_name("lazyzcode-python-resolver.sh")
+    try:
+        selected = subprocess.run(
+            ["bash", "-c", 'source "$1"; printf "%s" "$LAZYZCODE_PYTHON_RESOLVED"',
+             "workspace-python", str(resolver)],
+            capture_output=True, text=True, check=True, timeout=10,
+        ).stdout
+        executable = shutil.which(selected) if selected else None
+        if executable is None:
+            return None
+        reported = subprocess.run(
+            [executable, "-c", "import sys; sys.exit(1) if sys.version_info < (3, 10) else print(sys.executable)"],
+            capture_output=True, text=True, check=True, timeout=10,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if not Path(reported).is_absolute() or not os.access(reported, os.X_OK):
+        return None
+    return reported
+
+
 def run(arguments: argparse.Namespace) -> int:
     mode = parse_mode(arguments.mode)
     plugin_root = Path(__file__).resolve().parent.parent
@@ -318,6 +344,8 @@ def run(arguments: argparse.Namespace) -> int:
 
     selected = MODE_SERVERS[mode]
     requested = arguments.request_server
+    if arguments.dashboard_only and (arguments.format != "zcode-workspace" or requested != "status-dashboard"):
+        raise ProfileError("--dashboard-only requires --format zcode-workspace --request-server status-dashboard")
     if requested is not None:
         if requested not in SERVER_NAMES:
             raise ProfileError(f"unknown MCP server: {requested}")
@@ -325,6 +353,30 @@ def run(arguments: argparse.Namespace) -> int:
             raise ProfileError(f"MCP_PROFILE_DEFERRED server={requested} mode={mode}", exit_code=3)
 
     declarations = load_declarations(plugin_root)
+    if arguments.format == "zcode-workspace":
+        if requested is None or arguments.detect_lsp:
+            raise ProfileError("workspace export requires --request-server and cannot write LSP cache")
+        if path_contains(plugin_root, project_root):
+            raise ProfileError("workspace export requires a project outside the plugin")
+        workspace = render_profile(declarations, (requested,), plugin_root, project_root, plugin_data, mode)
+        servers = workspace["mcpServers"]
+        servers[requested]["cwd"] = str(project_root)
+        if requested == "status-dashboard":
+            environment = servers[requested]["env"]
+            if not isinstance(environment, dict):
+                raise ProfileError("dashboard workspace declaration needs an environment object")
+            python = workspace_python()
+            if python is None:
+                raise ProfileError("dashboard workspace export requires Python 3.10+; set LAZYZCODE_PYTHON to a compatible executable")
+            environment["LAZYZCODE_PYTHON"] = python
+            node = shutil.which(os.environ.get("LAZYZCODE_NODE") or "node")
+            if node is None:
+                raise ProfileError("dashboard workspace export requires Node.js; set LAZYZCODE_NODE to an executable")
+            environment["LAZYZCODE_NODE"] = str(Path(node).absolute())
+            if arguments.dashboard_only:
+                environment["LAZYZCODE_MCP_DASHBOARD_ONLY"] = "1"
+        print(json.dumps({"mcp": {"servers": servers}}, indent=2))
+        return 0
     profile = render_profile(declarations, selected, plugin_root, project_root, plugin_data, mode)
 
     lsp_state = None
@@ -358,11 +410,17 @@ def main() -> int:
     parser.add_argument("--project-dir")
     parser.add_argument("--plugin-data")
     parser.add_argument("--request-server")
+    parser.add_argument("--format", choices=("profile", "zcode-workspace"), default="profile",
+                        help="zcode-workspace emits one requested server in native config.json format")
+    parser.add_argument("--dashboard-only", action="store_true",
+                        help="expose only the dashboard lifecycle tool in a status-dashboard workspace export")
     parser.add_argument("--detect-lsp", action="store_true")
     parser.add_argument("--validate-commands", action="store_true")
     try:
         args = parser.parse_args()
         if args.validate_commands:
+            if args.format != "profile" or args.dashboard_only:
+                raise ProfileError("--validate-commands does not export workspace configuration")
             return run_validate_commands()
         if not args.mode or not args.project_dir or not args.plugin_data:
             print("missing required args: --mode, --project-dir, --plugin-data", file=sys.stderr)

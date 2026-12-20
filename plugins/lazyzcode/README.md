@@ -1,15 +1,15 @@
 # LazyZCode
 
-[![Current release v1.4.1](https://img.shields.io/badge/release-1.4.1-0d9488)](https://github.com/elvinzhao10/LazyZCode/releases/latest)
+[![Version 2.0.0](https://img.shields.io/badge/release-2.0.0-0d9488)](https://github.com/elvinzhao10/LazyZCode/releases/tag/v2.0.0)
 
-**Plan, build, and verify in ZCode.**
+**LazySeries 2.0.0 native project integration.**
 
-Give multi-step coding work a clear plan, focused checks, and a reliable handoff.
+Use your existing assistant for research, analysis, engineering and project delivery. The package connects native capabilities to shared project guidance and visual progress.
 
 - Editable plans and persistent project decisions.
 - Focused execution with verification and evidence.
 - Checkpoints and handoffs for ongoing work.
-- A local dashboard for plans, progress, and package health.
+- An interactive local Canvas for plans, decisions, visualizations and observed worker progress.
 
 ## Get started
 

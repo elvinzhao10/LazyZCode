@@ -21,14 +21,34 @@ for marker in "context compacted" "context_length_exceeded" "skill descriptions 
     fi
 done
 
-# --- Stop hook active guard: don't re-remind (prevents loops) ---
-STOP_ACTIVE=$(cat "$HOOK_INPUT_FILE" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('stop_hook_active',''))" 2>/dev/null || echo "")
-if [ "$STOP_ACTIVE" = "True" ] || [ "$STOP_ACTIVE" = "true" ]; then
-    exit 0
-fi
+# Either host flag can suppress a repeated reminder. Only inspect a workspace
+# when the event explicitly names an existing absolute directory.
+CWD=$(python3 - "$HOOK_INPUT_FILE" <<'PY' 2>/dev/null
+import json
+import os
+import sys
 
-CWD=$(cat "$HOOK_INPUT_FILE" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('cwd',''))" 2>/dev/null || echo "")
-[ -n "$CWD" ] || CWD="$PWD"
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        event = json.load(handle)
+except (OSError, ValueError, RecursionError):
+    raise SystemExit(1)
+
+if not isinstance(event, dict):
+    raise SystemExit(1)
+for key in ("stop_hook_active", "stopHookActive"):
+    active = event.get(key)
+    if active is True or active in ("True", "true"):
+        raise SystemExit(1)
+
+cwd = event.get("cwd")
+if not isinstance(cwd, str) or not os.path.isabs(cwd) or not os.path.isdir(cwd):
+    raise SystemExit(1)
+# Preserve any trailing newline in the path through shell command substitution.
+sys.stdout.write(cwd + "/")
+PY
+) || exit 0
+CWD=${CWD%/}
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
 REMINDER=""

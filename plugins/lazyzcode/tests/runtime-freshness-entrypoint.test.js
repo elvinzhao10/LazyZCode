@@ -18,7 +18,7 @@ function sha(value) {
 
 function runtimeContext() {
   const binding = {
-    plan_hash: sha('plan'), git_head: 'a'.repeat(40), package_version: '1.4.1',
+    plan_hash: sha('plan'), git_head: 'a'.repeat(40), package_version: '2.0.0',
     task_namespace: 'task-10', capability_fingerprint: sha('capability'),
     context_digest: sha('context'),
   };
@@ -44,8 +44,8 @@ function project(t) {
   return root;
 }
 
-function run(root, runtime_freshness) {
-  const payload = { event: 'user_prompt_submit', cwd: root, session_id: 'todo10-entry', prompt: 'Fix the bounded task.', runtime_freshness };
+function run(root, runtime_freshness, additional = {}) {
+  const payload = { event: 'user_prompt_submit', cwd: root, session_id: 'todo10-entry', prompt: 'Fix the bounded task.', runtime_freshness, ...additional };
   const completed = spawnSync('bash', [HOOK], {
     input: JSON.stringify(payload), encoding: 'utf8',
     env: { ...process.env, CWD: root, CLAUDE_PLUGIN_ROOT: PLUGIN },
@@ -59,6 +59,39 @@ function run(root, runtime_freshness) {
   assert.notEqual(start, -1, context);
   return JSON.parse(context.slice(start));
 }
+
+test('routine direct prompt keeps a compact advisory while the CLI reports full context', t => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lazy-direct-advisory-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const request = { cwd: root, prompt: 'Draft a short status memo from these notes.' };
+  const wrapped = run(root, undefined, request);
+  const report = spawnSync('python3', ['-B', path.join(PLUGIN, 'tooling', 'lazyzcode_adaptive_runtime.py')], {
+    input: JSON.stringify(request), encoding: 'utf8',
+  });
+  assert.equal(report.status, 0, report.stderr);
+  const full = JSON.parse(report.stdout);
+  for (const key of ['approval', 'executionIntent', 'explicitWorkflow', 'mode', 'stages', 'verificationLevel']) {
+    assert.deepEqual(wrapped.decision[key], full.decision[key], key);
+  }
+  assert.equal(wrapped.dispatched, 'inactive:revision-unavailable');
+  assert.deepEqual(wrapped.identity.revisionFingerprint, { digest: null, status: 'unavailable' });
+  assert.ok(full.identity.requestDigest);
+  assert.equal(wrapped.identity.requestDigest, undefined);
+  assert.ok(Buffer.byteLength(JSON.stringify(wrapped)) < Buffer.byteLength(report.stdout) * 0.65);
+  assert.equal(fs.readdirSync(root).length, 0);
+});
+
+test('continuation and redaction requests retain full advisory evidence', t => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lazy-full-advisory-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const continuing = run(root, undefined, { continuation_requested: true });
+  assert.ok(continuing.identity.requestDigest);
+  const syntheticKey = 'sk-' + 'a'.repeat(30);
+  const warning = run(root, undefined, { prompt: `Fix the localized message mentioning ${syntheticKey}.` });
+  assert.equal(warning.inputWarning, 'secret-like-content-redacted');
+  assert.ok(warning.identity.requestDigest);
+  assert.equal(JSON.stringify(warning).includes(syntheticKey), false);
+});
 
 test('shipped prompt hook resumes fresh handoff without replay', t => {
   const output = run(project(t), runtimeContext());

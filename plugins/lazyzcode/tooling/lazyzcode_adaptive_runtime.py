@@ -8,24 +8,12 @@ import sys
 from pathlib import Path
 from typing import Final, NamedTuple
 
-from lazyzcode_adaptive_detector import classify_adaptive_decision
-from lazyzcode_adaptive_explanation import adaptive_explanation_fields
-from lazyzcode_adaptive_fingerprint import (
-    canonical_fingerprint,
-    request_digest,
-    revision_fingerprint,
-)
-from lazyzcode_adaptive_hosts import map_adaptive_decision_to_hosts
-from lazyzcode_adaptive_state import (
-    changed_fingerprint_material,
-    persist_snapshot,
-    resolve_active_state,
-)
+from lazyzcode_adaptive_policy import READ_ONLY_TASK_LEAD_PATTERN
 
 
 ACTION_PATTERN: Final = re.compile(
     r"\b(?:add|analyze|audit|build|change|configure|correct|create|debug|deploy|diagnose|export|fix|implement|install|investigate|migrate|plan|publish|refactor|release|remove|rename|resume|review|send|setup|simplify|streamline|test|update|upload|use|validate)\b|"
-    r"/?lazy-(?:init-deep|review-work|start-work|ultrawork|ulw-loop|ulw-plan|verifier)\b",
+    r"/?lazy-(?:collaborate|init-deep|review-work|start-work|ultrawork|ulw-loop|ulw-plan|verifier)\b",
     re.I,
 )
 SECRET_PATTERN: Final = re.compile(
@@ -72,6 +60,8 @@ def _canonical_context(raw_context: dict) -> dict:
     allowed_values = {
         "acceptance_criteria": {"incomplete"},
         "checkpoint_requirement": {"durable"},
+        "current_risk": {"material", "high"},
+        "currentRisk": {"material", "high"},
         "repository_familiarity": {"unfamiliar"},
         "scope": {"bounded", "broad", "cross-file"},
         "session_scope": {"multi-session"},
@@ -112,8 +102,12 @@ def _canonical_context(raw_context: dict) -> dict:
             normalized_risk.append("security-sensitive")
         if re.search(r"release|publication|publish|deploy|version bump", combined, re.I):
             normalized_risk.append("release-or-publication")
-        if normalized_risk:
-            context["risk_signals"] = normalized_risk
+        if risk_signals:
+            context["risk_signals"] = normalized_risk or ["unspecified-risk"]
+    if risk_signals and "risk_signals" not in context:
+        context["risk_signals"] = ["unspecified-risk"]
+    if raw_context.get("scope_signals"):
+        context["scope_signals"] = ["supplied-scope-signal"]
     return context
 
 
@@ -143,13 +137,7 @@ def _canonicalize_system_temp_alias(path: Path) -> Path:
     return path
 
 
-def _parse_input(raw_input: str) -> HookInput | None:
-    try:
-        payload = json.loads(raw_input)
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(payload, dict):
-        return None
+def _parse_input(payload: dict) -> HookInput | None:
     prompt = payload.get("user_prompt") or payload.get("prompt") or payload.get("message")
     cwd = payload.get("cwd") or os.environ.get("CWD")
     context = payload.get("adaptive_context", {})
@@ -208,8 +196,7 @@ def _host_boundary() -> tuple[dict, bool, str]:
     return material, False, "not-observed"
 
 
-def _runtime_mapping(decision: dict, confirmed: bool, host_name: str) -> dict:
-    routes = map_adaptive_decision_to_hosts(decision)
+def _runtime_mapping(decision: dict, confirmed: bool, host_name: str, routes: dict) -> dict:
     if confirmed:
         route_key = f"{host_name}_full_plugin"
         selected = routes[route_key]
@@ -246,7 +233,7 @@ def _runtime_mapping(decision: dict, confirmed: bool, host_name: str) -> dict:
     }
 
 
-def _workflow_selection(decision: dict) -> list[str]:
+def _workflow_selection(decision: dict, routes: dict) -> list[str]:
     if decision["approval_required"] or isinstance(
         decision["snapshot"].get("blocker"), dict
     ):
@@ -254,7 +241,6 @@ def _workflow_selection(decision: dict) -> list[str]:
     explicit = decision.get("explicitWorkflow")
     if isinstance(explicit, str):
         return [explicit]
-    routes = map_adaptive_decision_to_hosts(decision)
     return list(routes["skills_mcp_only_fallback"]["skills"])
 
 
@@ -263,6 +249,8 @@ def _selected_binding_fingerprint(
     session_id: str | None,
     fallback: str,
 ) -> tuple[str, bool]:
+    from lazyzcode_adaptive_fingerprint import canonical_fingerprint
+
     if state is None:
         return fallback, True
     bindings = state.get("runtime_fingerprints")
@@ -307,6 +295,8 @@ def _decision_context(
     hook_input: HookInput,
     state: dict | None,
 ) -> tuple[dict, bool, str, bool]:
+    from lazyzcode_adaptive_fingerprint import canonical_fingerprint, revision_fingerprint
+
     host_material, confirmed, host_name = _host_boundary()
     context = dict(hook_input.context)
     fallback_fingerprint = canonical_fingerprint(host_material)
@@ -337,7 +327,14 @@ def _decision_context(
     return context, confirmed, host_name, binding_available
 
 
-def build_directive(hook_input: HookInput) -> dict:
+def build_directive(hook_input: HookInput, *, compact_direct: bool = False) -> dict:
+    # Idle and malformed prompts leave before loading the decision stack.
+    from lazyzcode_adaptive_detector import classify_adaptive_decision
+    from lazyzcode_adaptive_explanation import adaptive_explanation_fields
+    from lazyzcode_adaptive_fingerprint import request_digest
+    from lazyzcode_adaptive_hosts import map_adaptive_decision_to_hosts
+    from lazyzcode_adaptive_state import changed_fingerprint_material, persist_snapshot, resolve_active_state
+
     state_resolution = resolve_active_state(
         hook_input.project_root,
         request_digest(hook_input.prompt),
@@ -377,7 +374,8 @@ def build_directive(hook_input: HookInput) -> dict:
                     continuation = "stale-reclassified"
                     stale = True
     revision = snapshot["revisionFingerprint"]
-    runtime = _runtime_mapping(decision, confirmed, host_name)
+    routes = map_adaptive_decision_to_hosts(decision)
+    runtime = _runtime_mapping(decision, confirmed, host_name, routes)
     dispatched = "presented-to-host" if confirmed else "selected:host-unobserved"
     if not binding_available:
         dispatched = "blocked:runtime-fingerprint-unavailable"
@@ -417,7 +415,7 @@ def build_directive(hook_input: HookInput) -> dict:
         "kind": "lazyzcode-adaptive-directive",
         "persistence": persistence,
         "runtime": runtime,
-        "selection": {"workflowSurfaces": _workflow_selection(decision)},
+        "selection": {"workflowSurfaces": _workflow_selection(decision, routes)},
         "snapshot": snapshot,
     }
     # T2: missing host hook / unobserved host -> never claim activation. Surface an
@@ -451,27 +449,63 @@ def build_directive(hook_input: HookInput) -> dict:
         directive.pop("snapshot")
     if SECRET_PATTERN.search(hook_input.prompt):
         directive["inputWarning"] = "secret-like-content-redacted"
+    if (
+        compact_direct
+        and state_resolution.status == "no-active-state"
+        and not hook_input.continuation_requested
+        and not hook_input.context
+        and not decision["approval_required"]
+        and snapshot.get("blocker") is None
+        and decision["mode"] == "direct"
+        and decision["explicitWorkflow"] is None
+        and not directive["selection"]["workflowSurfaces"]
+        and "inputWarning" not in directive
+    ):
+        advisory = {
+            key: directive[key]
+            for key in ("kind", "dispatched", "persistence", "hostHookSupport", "entryRoute", "continuation")
+        }
+        advisory["decision"] = {
+            key: directive["decision"][key]
+            for key in ("mode", "stages", "verificationLevel", "approval", "executionIntent", "explicitWorkflow")
+        }
+        if "hostReadiness" in directive:
+            advisory["hostReadiness"] = directive["hostReadiness"]
+        if "identity" in directive:
+            advisory["identity"] = {"revisionFingerprint": directive["identity"]["revisionFingerprint"]}
+            advisory["nextAction"] = directive["nextAction"]
+        return advisory
     return directive
 
 
-def main() -> int:
-    raw_input = sys.stdin.buffer.read(MAX_HOOK_INPUT_BYTES + 1)
-    hook_input = None
-    if len(raw_input) <= MAX_HOOK_INPUT_BYTES:
-        try:
-            hook_input = _parse_input(raw_input.decode("utf-8"))
-        except UnicodeDecodeError:
-            hook_input = None
+def prompt_directive(payload: dict | None, *, compact_direct: bool = False) -> dict | str | None:
+    """Build the advisory directive for a parsed hook envelope."""
+    hook_input = _parse_input(payload) if payload is not None else None
     if hook_input is None:
-        print(json.dumps(_blocked("malformed-input"), separators=(",", ":"), sort_keys=True))
-        return 0
-    secret_like = SECRET_PATTERN.search(hook_input.prompt) is not None
-    if ACTION_PATTERN.search(hook_input.prompt) is None:
-        if secret_like:
-            print(PROMPT_REDACTION_NOTICE)
-        return 0
-    directive = build_directive(hook_input)
-    print(json.dumps(directive, ensure_ascii=False, separators=(",", ":"), sort_keys=True))
+        return _blocked("malformed-input")
+    if not (
+        ACTION_PATTERN.search(hook_input.prompt)
+        or READ_ONLY_TASK_LEAD_PATTERN.match(hook_input.prompt)
+    ):
+        return PROMPT_REDACTION_NOTICE if SECRET_PATTERN.search(hook_input.prompt) else None
+    return build_directive(hook_input, compact_direct=compact_direct)
+
+
+def main() -> int:
+    raw = sys.stdin.buffer.read(MAX_HOOK_INPUT_BYTES + 1)
+    payload = None
+    if len(raw) <= MAX_HOOK_INPUT_BYTES:
+        try:
+            candidate = json.loads(raw.decode("utf-8"))
+            if isinstance(candidate, dict):
+                payload = candidate
+        except (ValueError, RecursionError):
+            pass
+    directive = prompt_directive(payload, compact_direct=sys.argv[1:] == ["--compact-advisory"])
+    if isinstance(directive, dict):
+        print(json.dumps(directive, ensure_ascii=False, separators=(",", ":"), sort_keys=True))
+    elif directive is not None:
+        print(directive)
     return 0
 
 

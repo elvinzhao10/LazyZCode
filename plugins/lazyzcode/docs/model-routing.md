@@ -4,8 +4,15 @@ LazyZCode describes task intent. ZCode chooses and bills the model. A package
 alias or recommendation is not proof of a concrete backing model, account
 availability, host loading, or a particular rate.
 
-The package's declared agents omit `model` and inherit the current model;
-each agent instead pins a `thoughtLevel` budget. Before dispatch, propose
+The shipped agents omit both `model` and `thoughtLevel`, inheriting the parent
+session's model and reasoning setting. ZCode applies `thoughtLevel` only with
+a concrete model selection. Older definitions containing only `thoughtLevel`
+remain package-valid, but that field does not override inherited reasoning.
+The package validator accepts an optional non-empty model string and a valid
+`thoughtLevel`; ZCode owns model-ID resolution, account availability, and
+model-specific reasoning support. A package pass does not prove dispatch.
+
+Before dispatch, propose
 delegation and any model switches in the plan, remind the user that switching
 can change quality, latency, and cost, and record the decision. If the plan is
 silent, keep the same model across all subagents and retries. Plans can use
@@ -24,6 +31,16 @@ definitions; package metadata alone does not prove the host applied a tier.
 The routing policy declares the `zcode` host profiles (economy → `efficient`,
 balanced → `auto`, strong → `performance`) as documented-host-alias bindings;
 they are advisory until the current session visibly honors them.
+
+For an explicit, user-owned override, use the exact model identity exposed by
+ZCode, such as its `provider-id/model-id` or encoded
+`custom:provider-id:model-id` form, and select a reasoning level that model
+supports. These are syntax placeholders, not provider recommendations.
+A model-only definition remains package-valid; the host may require a
+reasoning selection before it can run. Plugin model and reasoning overrides
+can also be selected in ZCode Settings without changing shipped definitions.
+The host applies changes in a new or reloaded session. See
+[ZCode subagent inheritance](https://zcode.z.ai/en/docs/subagents#inheritance).
 
 ## Produce a recommendation
 
@@ -66,8 +83,10 @@ published by the host document client version, account availability, service
 updates, parameters, and displayed rates, and can differ from the current
 session. Check the host before acting on a recommendation.
 
-Per-agent overrides are user-owned: set `model` or `thoughtLevel` in the
-agent definition or the host's agent settings. LazyZCode never writes host
+Per-agent overrides are user-owned: select a concrete model and a supported reasoning level
+in the host's agent settings, or use its exported `model` and `thoughtLevel`
+values in an agent definition. A standalone `thoughtLevel` does not select
+a reasoning override. LazyZCode never writes host
 settings, and the shipped agents intentionally omit `model` so they inherit
 the current selection.
 

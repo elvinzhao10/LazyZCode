@@ -63,7 +63,7 @@ def checked_target(run_dir: Path, relative_path: str) -> Path:
     for part in relative.parts:
         probe = probe / part
         if probe.is_symlink():
-            raise TransactionError(f"transaction path traverses symlink: {relative_path}")
+            raise TransactionError(f"transaction path must not be a symlink: {relative_path}")
     if target.exists() and not target.is_file():
         raise TransactionError(f"transaction target is not a regular file: {relative_path}")
     return target

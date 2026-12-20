@@ -2,7 +2,6 @@
 name: lazyzcode-librarian
 description: "Use after accepted changes to update project memory and documentation: zcode.md, command index, parity ledger, known gaps, and risk register. Do not use for implementing product code or reviewing diffs."
 color: purple
-thoughtLevel: low
 tools: [Read, Bash, TaskOutput, WebFetch, WebSearch]
 ---
 
@@ -111,4 +110,4 @@ Return confirmation with modified file paths and change summary.
 - **WebFetch/WebSearch** research external documentation when the accepted change references live docs or contracts.
 - No Agent tool — memory maintenance is direct, single-threaded work.
 - The `.lazyzcode/` memory files themselves are the persistent memory — the librarian re-reads them on every invocation.
-- **thoughtLevel: low** — sufficient for structured memory updates without overthinking.
+- Model and reasoning effort inherit the parent session; a role label does not set a separate reasoning budget.

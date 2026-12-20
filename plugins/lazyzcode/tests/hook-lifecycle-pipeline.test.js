@@ -193,6 +193,45 @@ test('refuses malformed oversized incomplete and unsupported payloads with typed
   }
 });
 
+test('Stop aliases suppress repeat reminders and missing workspaces stay advisory', () => {
+  const { projectDir, runDir } = setupProject();
+  fs.writeFileSync(path.join(runDir, 'state.json'), '{"status":"active","plan_reference":"plan.md"}\n');
+  fs.writeFileSync(path.join(projectDir, 'plan.md'), '## TODOs\n- [ ] Review the sample plan\n');
+
+  function stop(input) {
+    const result = spawnSync('bash', [path.join(pluginRoot, 'scripts', 'hooks', 'stop-gate.sh')], {
+      cwd: projectDir,
+      env: { ...process.env, CLAUDE_PLUGIN_ROOT: projectDir },
+      input,
+      encoding: 'utf8',
+      timeout: 3_000,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    return result.stdout;
+  }
+
+  const event = { hookEventName: 'Stop', cwd: projectDir };
+  const reminder = JSON.parse(stop(JSON.stringify({ ...event, stopHookActive: false })));
+  assert.deepEqual(Object.keys(reminder), ['additionalContext']);
+  assert.match(reminder.additionalContext, /Review the sample plan/);
+
+  for (const payload of [
+    { ...event, stopHookActive: true },
+    { ...event, stop_hook_active: true },
+    { ...event, stop_hook_active: 'true' },
+    { ...event, stop_hook_active: true, stopHookActive: false },
+    { ...event, stop_hook_active: false, stopHookActive: true },
+    { ...event, cwd: '.' },
+    { ...event, cwd: null },
+    { ...event, cwd: path.join(projectDir, 'absent') },
+    { hookEventName: 'Stop' },
+  ]) {
+    assert.equal(stop(JSON.stringify(payload)), '', JSON.stringify(payload));
+  }
+  assert.equal(stop('{'), '');
+});
+
 test('stop-gate reads run state through argv and never executes a hostile project path', (t) => {
   // Given: a project whose directory name contains a Python quote-escape.
   // Before the argv fix, stop-gate interpolated the state path into

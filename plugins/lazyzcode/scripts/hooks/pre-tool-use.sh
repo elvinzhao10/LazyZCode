@@ -13,7 +13,7 @@ deny() {
     echo "LazyZCode policy denial: $1" >&2
     exit 2
 }
-if INPUT=$(python3 -c '
+if PARSED=$(python3 -c '
 import json, sys
 raw = sys.stdin.buffer.read(1048577)
 if len(raw) > 1048576:
@@ -22,10 +22,25 @@ try:
     event = json.loads(raw)
 except (ValueError, UnicodeDecodeError, RecursionError):
     sys.exit(2)
-if not isinstance(event, dict) or not isinstance(event.get("tool_name"), str):
+if not isinstance(event, dict):
     sys.exit(2)
-if event["tool_name"] in ("Write", "Edit", "Bash", "Shell", "RunCommand", "ExecuteCommand") and not isinstance(event.get("tool_input"), dict):
+for snake, camel in (("tool_name", "toolName"), ("tool_input", "toolInput")):
+    if camel in event:
+        if snake in event and event[snake] != event[camel]:
+            sys.exit(2)
+        event[snake] = event.pop(camel)
+tool = event.get("tool_name")
+if not isinstance(tool, str):
     sys.exit(2)
+shell_tools = ("Bash", "Shell", "RunCommand", "ExecuteCommand")
+tool_input = event.get("tool_input", {})
+if tool in ("Write", "Edit", *shell_tools) and not isinstance(event.get("tool_input"), dict):
+    sys.exit(2)
+category = tool if tool in ("Write", "Edit") else "Other"
+if tool in shell_tools:
+    category = "Bash"
+print(category)
+print(json.dumps(tool_input))
 sys.stdout.write(json.dumps(event, separators=(",", ":")))
 ' 2>/dev/null); then
     :
@@ -36,9 +51,11 @@ else
     fi
     deny "Hook input is malformed or missing a mutating tool payload."
 fi
-TOOL_NAME=$(printf '%s' "$INPUT" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('tool_name',''))" 2>/dev/null || echo "")
-case "$TOOL_NAME" in Shell|RunCommand|ExecuteCommand) TOOL_NAME=Bash ;; esac
-TOOL_INPUT=$(printf '%s' "$INPUT" | python3 -c "import sys,json; d=json.load(sys.stdin); print(json.dumps(d.get('tool_input',{})))" 2>/dev/null || echo "{}")
+TOOL_NAME=${PARSED%%$'\n'*}
+PAYLOAD=${PARSED#*$'\n'}
+TOOL_INPUT=${PAYLOAD%%$'\n'*}
+INPUT=${PAYLOAD#*$'\n'}
+unset PARSED PAYLOAD
 
 # Enforce role-scoped writes when the host supplies agent identity.
 ROLE_WRITE_DENIED=$(printf '%s' "$INPUT" | python3 -c '
@@ -47,20 +64,22 @@ try:
     event = json.load(sys.stdin)
 except (ValueError, TypeError):
     raise SystemExit(0)
-roles = {event[key].strip().lower() for key in ("agent_type", "agent_type_name", "agent_name", "subagent_type") if isinstance(event.get(key), str)}
+roles = {event[key].strip().lower() for key in ("agent_type", "agentType", "agent_type_name", "agent_name", "subagent_type") if isinstance(event.get(key), str)}
 restricted = roles & {"lazyzcode-verifier", "lazyzcode-orchestrator"}
 if len(restricted) > 1:
     print("deny")
     raise SystemExit(0)
 role = next(iter(restricted), "")
 tool = event.get("tool_name")
-if tool not in ("Write", "Edit", "Bash", "Shell", "RunCommand", "ExecuteCommand"):
+if tool not in ("Write", "Edit", "ApplyPatch", "Bash", "Shell", "RunCommand", "ExecuteCommand"):
     raise SystemExit(0)
 if not role:
     if os.environ.get("LAZYZCODE_RESTRICTED_RUN") == "1":
         print("deny")
     raise SystemExit(0)
-if tool in ("Bash", "Shell", "RunCommand", "ExecuteCommand"):
+# A patch can touch multiple paths. Restricted roles must use the
+# single-path Write/Edit routes so each destination can be validated.
+if tool in ("ApplyPatch", "Bash", "Shell", "RunCommand", "ExecuteCommand"):
     print("deny")
     raise SystemExit(0)
 tool_input = event.get("tool_input")
