@@ -31,10 +31,9 @@ capabilities live in the receipt-owned tooling layer, not in `.mcp.json`.
 For declaration-to-removal sequence, read [MCP lifecycle](../07b-mcp-lifecycle.md).
 For host routes, read [host routes](host-routes.md).
 
-The orchestrated status-dashboard server lists seven tools: `show_run_status`,
+The orchestrated status-dashboard server lists eight tools: `show_run_status`,
 `show_task_graph`, `show_verification_matrix`, `show_pending_approvals`,
-`dashboard_service`, `copy_task_context`, and `project`. This is a tool count,
-not a seventh MCP server; deferred profiles may expose a different set.
+`dashboard_service`, `copy_task_context`, `project`, and `visualize`. The server count remains six; deferred profiles may expose a different set.
 
 ## Server implementation and data boundary
 
@@ -54,3 +53,7 @@ local endpoint. They do not install dependencies, register host connectors, or
 store credentials. Plugin declarations may use `${CLAUDE_PLUGIN_ROOT}`,
 `${CLAUDE_PLUGIN_DATA}`, and `${CLAUDE_PROJECT_DIR}` template variables;
 configuration-file MCP servers do not expand templates.
+
+## Canvas publication
+
+In the full profile, the native visualization tool saves a single titled widget through the registered source command. Dashboard-only connector exports still expose only the browser service. Use the [workflow guide](workflows-2.0.0.md) for examples.

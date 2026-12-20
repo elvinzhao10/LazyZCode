@@ -10,6 +10,7 @@ PLUGIN="$(cd "$(dirname "$0")/.." && pwd)"
 export LAZYZCODE_MCP_MODE="${LAZYZCODE_MCP_MODE:-orchestrated}"
 export PYTHONDONTWRITEBYTECODE=1
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/lazyzcode-dashboard-mcp.XXXXXX")"
+TMP="$(cd -P -- "$TMP" && pwd -P)"
 PROJECT="$TMP/project"
 SERVER="$PLUGIN/mcp/status-dashboard/server.sh"
 NODE_BIN="$(command -v node)"
@@ -67,6 +68,9 @@ state["tasks"] = [
 state_path.write_text(json.dumps(state))
 PYFIX
 
+"$NODE_BIN" "$PLUGIN/shared/dashboard-host/project.mjs" init --project-root "$PROJECT" \
+    --project-id project:zcode --actor test:dashboard-mcp >/dev/null
+
 request() {
     python3 - "$@" <<'PYREQ'
 import json
@@ -92,6 +96,15 @@ printf '%s\n' "$(request 10 dashboard_service '{"action":"start","project_id":"p
 printf '%s\n' "$(request 11 dashboard_service '{"action":"start","run_id":"probe"}')" >> "$TMP/session1.in"
 printf '%s\n' "$(request 12 dashboard_service '{"action":"start","project_id":"project:zcode","run_id":"../outside"}')" >> "$TMP/session1.in"
 
+printf '%s\n' "$(request 13 dashboard_service '{"action":"open","project_id":"project:zcode","run_id":""}')" >> "$TMP/session1.in"
+printf '%s\n' "$(request 14 dashboard_service '{"action":"open","project_id":"project:zcode"}')" >> "$TMP/session1.in"
+printf '%s\n' "$(request 15 dashboard_service '{"action":"status","project_id":"project:zcode"}')" >> "$TMP/session1.in"
+printf '%s\n' "$(request 16 dashboard_service '{"action":"stop","project_id":"project:zcode"}')" >> "$TMP/session1.in"
+
+printf '%s\n' "$(request 17 dashboard_service '{"action":"status","project_id":"project:zcode","port":"41000"}')" >> "$TMP/session1.in"
+printf '%s\n' "$(request 18 dashboard_service '{"action":"status","project_id":"project:zcode","port":true}')" >> "$TMP/session1.in"
+printf '%s\n' "$(request 19 dashboard_service '{"action":"status","project_id":"project:zcode","port":41000}')" >> "$TMP/session1.in"
+
 if CWD="$PROJECT" CLAUDE_PLUGIN_ROOT="$PLUGIN" bash "$SERVER" < "$TMP/session1.in" > "$TMP/session1.out" 2>"$TMP/session1.err"; then
     if python3 - "$TMP/session1.out" "$PROJECT" <<'PYJUDGE'
 import hashlib, json, sys
@@ -99,14 +112,14 @@ from pathlib import Path
 
 replies = [json.loads(line) for line in Path(sys.argv[1]).read_text().splitlines() if line]
 project = Path(sys.argv[2])
-assert len(replies) == 12, f"expected 12 replies, got {len(replies)}"
+assert len(replies) == 19, f"expected 19 replies, got {len(replies)}"
 by_id = {reply["id"]: reply for reply in replies}
-assert len(by_id) == 12, "duplicate reply ids"
+assert len(by_id) == 19, "duplicate reply ids"
 assert by_id[1]["result"]["serverInfo"]["name"] == "status-dashboard", by_id[1]
 print("PASS: initialize reports the status-dashboard server")
 tools = {tool["name"]: tool for tool in by_id[2]["result"]["tools"]}
-assert set(tools) == {"show_run_status", "show_task_graph", "show_verification_matrix", "show_pending_approvals", "dashboard_service", "copy_task_context", "project"}, sorted(tools)
-assert tools["dashboard_service"]["inputSchema"]["required"] == ["action", "project_id", "run_id"], tools["dashboard_service"]
+assert set(tools) == {"show_run_status", "show_task_graph", "show_verification_matrix", "show_pending_approvals", "dashboard_service", "copy_task_context", "project", "visualize"}, sorted(tools)
+assert tools["dashboard_service"]["inputSchema"]["required"] == ["action", "project_id"], tools["dashboard_service"]
 assert tools["copy_task_context"]["inputSchema"]["required"] == [
     "project_id", "run_id", "parent_task_id", "task_id", "criterion_id",
     "attempt_id", "worker_id", "plan_commands_file", "command_index"], tools["copy_task_context"]
@@ -145,11 +158,25 @@ directory = project / ".lazyzcode/dashboard" / hashlib.sha256(b"project:zcode\np
 assert not (directory / "receipt.json").exists(), "receipt survived stop"
 print("PASS: dashboard_service stop verifies the owned process is absent and removes the receipt")
 assert failure(7) == {"code": -32602, "message": "invalid dashboard service action"}, by_id[7]
-for identifier in (8, 9, 10):
+for identifier in (8, 9, 10, 17, 18):
     assert failure(identifier) == {"code": -32602, "message": "dashboard service port must be an integer from 1 to 65535"}, by_id[identifier]
-assert failure(11) == {"code": -32602, "message": "dashboard_service requires action, project_id and run_id"}, by_id[11]
+assert payload(19)["status"] == "stopped", by_id[19]
+assert failure(11) == {"code": -32602, "message": "dashboard_service requires action and project_id"}, by_id[11]
 assert failure(12) == {"code": -32603, "message": "invalid or unsafe run_id"}, by_id[12]
 print("PASS: dashboard_service rejects invalid action, out-of-range and non-integer ports, missing binding and unsafe run_id")
+assert failure(13) == {"code": -32603, "message": "invalid or unsafe run_id"}, by_id[13]
+opened = payload(14)
+assert opened["status"] == "running" and opened["identity"]["runId"] is None, opened
+assert opened["credential_file"] != started["credential_file"], opened
+assert opened["browser_routes"]["desktop"]["surface"] == "desktop-browser", opened
+assert opened["browser_routes"]["system"]["surface"] == "system-browser", opened
+project_status = payload(15)
+assert project_status["identity"]["pid"] == opened["identity"]["pid"], project_status
+assert "browser_routes" not in project_status
+assert payload(16)["cleanup"] == "verified-absent", by_id[16]
+credential = Path(opened["credential_file"]).read_text()
+assert credential not in Path(sys.argv[1]).read_text(), "credential leaked in MCP output"
+print("PASS: dashboard_service opens and closes the project-only browser independently of an existing run")
 PYJUDGE
     then
         pass_case 'dashboard_service round trip and validation over the MCP protocol'
@@ -173,7 +200,20 @@ printf '%s\n' "$(request 22 copy_task_context '{"project_id":"project:zcode","ru
 printf '%s\n' "$(request 23 copy_task_context '{"project_id":"project:zcode","run_id":"../outside","parent_task_id":"P","task_id":"A","criterion_id":"C1","attempt_id":"mcp:probe-context","worker_id":"mcp:status-dashboard","plan_commands_file":".lazyzcode/runs/probe/commands.json","command_index":0}')" >> "$TMP/session2.in"
 printf '%s\n' "$(request 24 copy_task_context '{"project_id":"project:zcode","run_id":"probe","parent_task_id":"P","task_id":"A","criterion_id":"C9","attempt_id":"mcp:probe-context","worker_id":"mcp:status-dashboard","plan_commands_file":".lazyzcode/runs/probe/commands.json","command_index":0}')" >> "$TMP/session2.in"
 
-if CWD="$PROJECT" CLAUDE_PLUGIN_ROOT="$PLUGIN" bash "$SERVER" < "$TMP/session2.in" > "$TMP/session2.out" 2>"$TMP/session2.err"; then
+source "$PLUGIN/scripts/lazyzcode-python-resolver.sh"
+CONTEXT_PYTHON="$(command -v "$LAZYZCODE_PYTHON_RESOLVED")"
+mkdir "$TMP/copy-context-bin"
+cat > "$TMP/copy-context-bin/python3" <<'PYSHIM'
+#!/bin/sh
+case "${1:-}" in
+    */dashboard-bridge.py) echo "the PATH Python cannot run the dashboard bridge" >&2; exit 93 ;;
+esac
+exec "$LAZYZCODE_CONTEXT_TEST_PYTHON" "$@"
+PYSHIM
+chmod +x "$TMP/copy-context-bin/python3"
+if CWD="$PROJECT" CLAUDE_PLUGIN_ROOT="$PLUGIN" LAZYZCODE_PYTHON="$CONTEXT_PYTHON" \
+    LAZYZCODE_CONTEXT_TEST_PYTHON="$CONTEXT_PYTHON" PATH="$TMP/copy-context-bin:$PATH" \
+    bash "$SERVER" < "$TMP/session2.in" > "$TMP/session2.out" 2>"$TMP/session2.err"; then
     if python3 - "$TMP/session2.out" "$PROJECT" "$TMP/state.before" "$TMP/commands.before" <<'PYJUDGE'
 import hashlib, json, sys
 from pathlib import Path

@@ -78,15 +78,16 @@ def _agents_for(decision: dict) -> list:
 
 
 def _workflow_surfaces_for(decision: dict) -> list:
-    """Pull workflow surfaces from the canonical MODE_SURFACES mapping."""
+    """Reuse the selected workflows for every host route."""
     mode = decision.get("mode")
     if mode not in MODE_SURFACES:
         return []
-    return list(MODE_SURFACES[mode]["workflows"])
+    return map_adaptive_decision_to_surfaces(decision)["workflow_surfaces"]
 
 
-def _build_full_plugin_mapping(decision: dict, host: str, loads_skills: bool) -> dict:
-    workflows = _workflow_surfaces_for(decision)
+def _build_full_plugin_mapping(
+    decision: dict, host: str, loads_skills: bool, workflows: list[str]
+) -> dict:
     commands = list(workflows)  # workflow surface name == command name in both hosts
     skills = list(workflows) if loads_skills else []
     agents = _agents_for(decision)
@@ -105,7 +106,7 @@ def _build_full_plugin_mapping(decision: dict, host: str, loads_skills: bool) ->
     }
 
 
-def _build_fallback_mapping(decision: dict) -> dict:
+def _build_fallback_mapping(decision: dict, workflows: list[str]) -> dict:
     """Skills/MCP-only fallback for hosts that cannot load the full plugin.
 
     Explicitly degraded: no commands, agents, or hooks. Suitable for host
@@ -113,7 +114,6 @@ def _build_fallback_mapping(decision: dict) -> dict:
     that only loads Skills and MCP servers but not commands/agents/hooks).
     This is NOT the product model for ZCode; it is a degraded fallback.
     """
-    workflows = _workflow_surfaces_for(decision)
     return {
         "host": "skills-mcp-only",
         "route": "fallback-degraded",
@@ -148,12 +148,10 @@ def map_adaptive_decision_to_hosts(decision: dict) -> dict:
             decision.get("mode") if isinstance(decision, dict) else None
         ) or "missing"
         raise ValueError(f"ADAPTIVE_HOSTS_INVALID_DECISION: {mode}")
-    # Reference the surface mapping for parity validation; result is not
-    # returned directly but is used to ensure the decision is mappable.
-    map_adaptive_decision_to_surfaces(decision)
+    workflows = _workflow_surfaces_for(decision)
     return {
         "zcode_full_plugin": _build_full_plugin_mapping(
-            decision, host="zcode", loads_skills=ZCODE_LOADS_SKILLS
+            decision, host="zcode", loads_skills=ZCODE_LOADS_SKILLS, workflows=workflows
         ),
-        "skills_mcp_only_fallback": _build_fallback_mapping(decision),
+        "skills_mcp_only_fallback": _build_fallback_mapping(decision, workflows),
     }

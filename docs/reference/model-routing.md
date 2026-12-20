@@ -4,8 +4,15 @@ LazyZCode describes task intent. ZCode chooses and bills the model. A package
 alias or recommendation is not proof of a concrete backing model, account
 availability, host loading, or a particular price.
 
-The package's declared agents omit `model` and inherit the current session
-model; each role pins a `thoughtLevel` for reasoning effort. Before dispatch,
+The shipped agents omit both `model` and `thoughtLevel`, inheriting the parent
+session's model and reasoning setting. ZCode applies `thoughtLevel` only with
+a concrete model selection. Older definitions containing only `thoughtLevel`
+remain package-valid, but that field does not override inherited reasoning.
+The package validator accepts an optional non-empty model string and a valid
+`thoughtLevel`; ZCode owns model-ID resolution, account availability, and
+model-specific reasoning support. A package pass does not prove dispatch.
+
+Before dispatch,
 propose delegation and any model switches in the plan, remind the user that
 switching can change quality, latency, and cost, and record the decision. If
 the plan is silent, keep the same model across all subagents and retries.
@@ -15,7 +22,7 @@ These are the plan options when switching is enabled:
 | --- | --- | --- |
 | Mechanical work | `efficient` with low effort | Repository indexing, bounded search, and routine memory maintenance. |
 | Default work | `inherit` | All roles keep the current parent-session model unless the plan explicitly enables a switch. |
-| Quality-focused work | `performance` with high or xhigh effort | Planning, review, security review, final gates, and verification. |
+| Quality-focused work | `performance` with a supported high or max effort | Planning, review, security review, final gates, and verification. |
 
 `performance` is a provisional tier choice for those roles. It does not claim a
 specific model or a quality guarantee. On ZCode the routing surface is the
@@ -24,6 +31,16 @@ applied by the Agent dispatcher. The tier names above are plan-level intents,
 not host model IDs: package metadata alone does not prove the host applied
 them, and they remain advisory until the current session visibly shows the
 selection.
+
+For an explicit, user-owned override, use the exact model identity exposed by
+ZCode, such as its `provider-id/model-id` or encoded
+`custom:provider-id:model-id` form, and select a reasoning level that model
+supports. These are syntax placeholders, not provider recommendations.
+A model-only definition remains package-valid; the host may require a
+reasoning selection before it can run. Plugin model and reasoning overrides
+can also be selected in ZCode Settings without changing shipped definitions.
+The host applies changes in a new or reloaded session. See
+[ZCode subagent inheritance](https://zcode.z.ai/en/docs/subagents#inheritance).
 
 ## Produce a recommendation
 

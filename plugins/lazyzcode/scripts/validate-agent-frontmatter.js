@@ -3,10 +3,9 @@
 // validate-agent-frontmatter.js — ZCode agent-definition policy validator.
 //
 // Validates plugins/lazyzcode/agents/*.md against the ZCode subagent schema:
-//   name, description (dispatcher style), optional color, thoughtLevel
-//   (low|medium|high|max), and tools (inline allowlist of real ZCode tools).
-// Legacy host keys (model, effort, maxTurns, disallowedTools, skills, memory,
-// isolation) are rejected.
+//   name, description (dispatcher style), tools, and optional color/model/
+//   thoughtLevel. Without a concrete model ZCode inherits parent reasoning.
+// The package continues to reject unsupported role-policy fields.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -17,9 +16,9 @@ const EXPECTED_NAMES = new Set([
   'lazyzcode-planner', 'lazyzcode-qa-executor', 'lazyzcode-reviewer', 'lazyzcode-security-auditor',
   'lazyzcode-verifier',
 ]);
-const REQUIRED_FIELDS = new Set(['name', 'description', 'thoughtLevel', 'tools']);
-const ALLOWED_FIELDS = new Set([...REQUIRED_FIELDS, 'color']);
-const FORBIDDEN_FIELDS = new Set(['model', 'effort', 'maxTurns', 'disallowedTools', 'skills', 'memory', 'isolation', 'user-invocable']);
+const REQUIRED_FIELDS = new Set(['name', 'description', 'tools']);
+const ALLOWED_FIELDS = new Set([...REQUIRED_FIELDS, 'color', 'model', 'thoughtLevel']);
+const FORBIDDEN_FIELDS = new Set(['effort', 'maxTurns', 'disallowedTools', 'skills', 'memory', 'isolation', 'user-invocable']);
 const THOUGHT_LEVELS = new Set(['low', 'medium', 'high', 'max']);
 const ZCODE_TOOLS = new Set([
   'Read', 'Bash', 'Write', 'Edit', 'Agent', 'TaskOutput', 'TodoWrite', 'TodoRead',
@@ -112,7 +111,8 @@ function validateAgent(filePath) {
   for (const field of REQUIRED_FIELDS) if (!Object.hasOwn(data, field)) refuse(`${filename}: required field ${field} is missing`);
   requireString(data.name, 'name', filename);
   requireString(data.description, 'description', filename);
-  requireString(data.thoughtLevel, 'thoughtLevel', filename, THOUGHT_LEVELS);
+  if (Object.hasOwn(data, 'model')) requireString(data.model, 'model', filename);
+  if (Object.hasOwn(data, 'thoughtLevel')) requireString(data.thoughtLevel, 'thoughtLevel', filename, THOUGHT_LEVELS);
   if (Object.hasOwn(data, 'color')) requireString(data.color, 'color', filename, COLORS);
   requireList(data.tools, 'tools', filename);
   for (const tool of data.tools) {

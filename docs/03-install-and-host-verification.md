@@ -1,14 +1,43 @@
 # Package delivery
 
+## 2.0.0 installation and upgrade checklist
+
+[Host versions and observed compatibility](reference/host-status-2.0.0.md).
+
+1. Select the supported route for your installed ZCode client. Use official host documentation for account configuration.
+2. Select the checksummed versioned archive or immutable published source revision. Keep the previous package and its receipt for recovery.
+3. Follow the durable lifecycle and native plugin or connector instructions below for the selected host. Keep existing user configuration and project records.
+4. Start a fresh native session. Confirm the expected plugin or MCP connector is available. Open a disposable plan in the host browser using the returned local dashboard URL and access key.
+5. Confirm project identity and one real workflow. Package readiness, live connector discovery, hosted execution and native browser rendering are separate observations.
+
+### Install the versioned archive
+
+The [v2.0.0 release page](https://github.com/elvinzhao10/LazyZCode/releases/tag/v2.0.0) provides immutable assets once published. Download `lazyzcode-v2.0.0.tar.gz` and `SHA256SUMS` from that release. Verify the archive entry in `SHA256SUMS` before extracting or installing. The commands below use the local host installation path; keep the extracted directory or package prefix while referenced. Use a disposable workspace/profile for initial acceptance. The durable GitHub-pinned lifecycle is described separately below.
+
+Extract the verified marketplace archive into a retained directory. From an isolated ZCode CLI profile:
+
+```sh
+zcode plugins marketplace add "/absolute/path/to/extracted-release"
+zcode plugins install lazyzcode@lazyzcode
+zcode plugins list --json
+```
+
+The desktop-bundled 0.18.4 CLI accepted and listed the local 2.0.0 plugin. If the CLI is not on PATH, follow the desktop local-marketplace setup below. A fresh workspace is still needed to confirm native plugin discovery.
+
+After installation, inspect the exact plugin or connector in the selected host, open a local dashboard on a sample workspace, and reload it. Use the corresponding host uninstall/remove operation to leave the disposable profile clean, and retain the previous archive for rollback.
+
+
+
+
 This page explains the deployment boundary in code terms. A plugin package contains files a host may load; it does not contain the host's marketplace registry, session state, or connector process table.
 
-## v1.4.0 route and host readiness
+## Native route and host readiness
 
-LazyZCode v1.4.0 is prepared as a native ZCode plugin: `plugins/lazyzcode/`
+LazyZCode is prepared as a native ZCode plugin: `plugins/lazyzcode/`
 carries `.zcode-plugin/plugin.json`, and the marketplace root
 `plugins/marketplace.json` lists it for local installs, while the repository-root
 `marketplace.json` enables adding the public GitHub URL. The current package
-version is v1.4.0; fresh native-host acceptance remains pending. The supported route IDs
+version is v2.0.0; fresh native-host acceptance remains pending. The supported route IDs
 are `zcode-marketplace` (the full-plugin route) and `manual-skills-mcp-fallback` (recovery only, mutually exclusive
 with a full-plugin route in the same project). v2 records native mode as
 `invoke-documented`, `observe-only`, `descriptor-only`, or `unavailable`;
@@ -21,6 +50,8 @@ smallest sufficient existing workflow. Before a fresh host observation, this is
 only a selection record; it does not prove a workflow loaded or dispatched.
 
 ## Durable lifecycle
+
+After the official tag is published, select `https://github.com/elvinzhao10/LazyZCode/tree/v2.0.0` as the verified source revision for onboarding or update. Preserve the previous version and its receipts. Use the matching native host route. The local archive procedure above does not create a durable source lifecycle receipt.
 
 Prerequisites are **Node.js LTS 24 (recommended) or 22 (supported alternative)**
 and **Git**; the lifecycle also accepts Node.js LTS 20 for compatibility (the
@@ -162,7 +193,7 @@ It prints `HOST_PREPARATION=not-applied`, `HOST_MUTATION=none`, and
 
 Automated package verification is defined by the product CI workflows (Ubuntu
 and macOS jobs). Supplied host observations are historical macOS reports; they
-do not establish a current v1.4.1 host session. A host that has not been
+do not establish a current native host session. A host that has not been
 observed in a fresh session remains **HOST READINESS: PENDING** regardless of
 package evidence.
 The fallback's exact non-mutating six-entry JSON — with absolute

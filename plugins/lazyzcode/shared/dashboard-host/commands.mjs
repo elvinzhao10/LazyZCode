@@ -1,5 +1,6 @@
 import { reviewAdmission } from '../dashboard/review-admission.mjs';
 import { spawn } from 'node:child_process';
+import { realpathSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseContract, ContractError } from '../dashboard/contracts/parse.mjs';
 import { reduceCommand } from '../dashboard/command-reducer.mjs';
@@ -15,7 +16,7 @@ function invoke(action, options, value = {}) {
     '--run-id', options.runId, '--actor', options.actor ?? 'reader', '--node', options.node ?? process.execPath];
   if (argv.some(item => typeof item !== 'string' || !item)) return Promise.reject(new ContractError('MISSING_ADAPTER_BINDING'));
   return new Promise((resolve, reject) => {
-    const child = spawn(options.python ?? 'python3', argv, { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(options.python ?? (process.env.LAZYSERIES_PROJECT_PYTHON || 'python3'), argv, { stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = ''; let stderr = ''; let overflow = false;
     const timer = setTimeout(() => { child.kill('SIGKILL'); }, 45000);
     child.stdout.on('data', data => { stdout += data; if (Buffer.byteLength(stdout) > limit) { overflow = true; child.kill('SIGKILL'); } });
@@ -93,7 +94,10 @@ async function main(argv) {
     default: throw new ContractError('UNKNOWN_ACTION');
   }
 }
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+if (import.meta.main ?? (process.argv[1] && (
+  pathToFileURL(process.argv[1]).href === import.meta.url
+  || pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url
+))) {
   main(process.argv.slice(2)).then(value => process.stdout.write(`${JSON.stringify(value)}\n`))
     .catch(error => { process.stderr.write(`${error.message}\n`); process.exitCode = 65; });
 }

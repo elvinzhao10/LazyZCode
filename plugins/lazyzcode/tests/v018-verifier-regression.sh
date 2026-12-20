@@ -840,7 +840,7 @@ cp "$PLUGIN_ROOT/../../marketplace.json" "$TMP/custom-market/marketplace.json"
 cp -R "$FIXTURE" "$TMP/custom-market/plugins/lazyzcode"
 CUSTOM_SKILLS_PLUGIN="$TMP/custom-market/plugins/lazyzcode"
 if LAZYZCODE_DOCTOR_HOST=zcode PATH="$TMP/fake-bin:$PATH" CLAUDE_PLUGIN_ROOT="$CUSTOM_SKILLS_PLUGIN" bash "$CUSTOM_SKILLS_PLUGIN/scripts/lazyzcode-plugin-doctor.sh" --host-validator "$TMP/fake-bin/zcode" >"$TMP/doctor-custom-skills.out" 2>"$TMP/doctor-custom-skills.err" \
-    && grep -q '\[INFO\] ZCode skills: declared: 19 skill(s)' "$TMP/doctor-custom-skills.out"; then
+    && grep -q '\[INFO\] ZCode skills: declared: 20 skill(s)' "$TMP/doctor-custom-skills.out"; then
     pass "doctor accepts the declared ZCode skills directory"
 else
     fail "doctor valid declared ZCode CLI skills classification"

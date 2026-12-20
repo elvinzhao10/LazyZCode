@@ -5,6 +5,10 @@ loaded it. Start with the smallest workflow that fits the request, and keep
 host observations separate from package evidence. See [host routes](reference/host-routes.md)
 before assuming a command is available.
 
+## Start naturally in 2.0
+
+Use the [practical 2.0 tutorial](reference/workflows-2.0.0.md) for a research-to-build task, interactive Canvas, native worker activity, and the paired benchmark. A direct request is the normal starting point. The explicit command playbooks below are available when the work requires durable planning, a resumed execution, or a focused review.
+
 ## Choose a workflow
 
 | Situation | Start with | Outcome |
@@ -12,8 +16,9 @@ before assuming a command is available.
 | Need a map of an unfamiliar repository | `lazy-init-deep` | Hierarchical project memory and a `.lazyzcode/context/` knowledge base. Maintains a managed block in ZCode's `AGENTS.md` project memory. |
 | Request is vague, large, or has design choices | `lazy-ulw-plan` | One decision-complete plan; it does not implement product code. |
 | An approved plan is ready to execute | `lazy-start-work` | Orchestrated delegation, evidence, and review gates. Delegates through ZCode's Agent dispatcher. |
+| A large research or batch job needs phased parallel work | ZCode `/workflow` | The native confirmation card, timeline, and Stop/Resume controls own the run. |
 | Completion must stay open until criteria have proof | `lazy-ulw-loop` | Goals with binding success criteria and recorded evidence. |
-| A completed change needs independent review | `lazy-review-work` | Five review lanes: goal, QA, code, security, and context — run as parallel Agent dispatches. |
+| A completed change needs independent review | `lazy-review-work` | One independent reviewer by default, with specialists for specific risks. |
 | A bug has uncertain runtime cause | `lazy-debugging` | Hypotheses tested against observed runtime state. |
 | A bounded cleanup follows green regression tests | `lazy-remove-ai-slops` | Behavior-preserving cleanup. |
 | You need a high-precision, evidence-led pass | `lazy-ultrawork` | Tiered work with manual-QA discipline. |
@@ -25,6 +30,10 @@ command names by plugin, and skills may also auto-trigger via the Skill tool
 from their frontmatter). A copied repository checkout on disk is not a
 verified installation. The [installation and host verification guide](03-install-and-host-verification.md)
 explains the install route.
+
+Native workflow results can supply artifacts for review. Use one execution
+owner per task and record LazyZCode completion only after reviewing the
+results against the original criteria. [ZCode Dynamic Workflows](https://zcode.z.ai/en/docs/workflow)
 
 ## The normal path
 
@@ -67,7 +76,7 @@ host loading.
 - Use `lazy-verifier` or `lazy-verify` to reproduce claimed checks and issue an
   evidence-based verdict.
 - Use `lazy-reviewer` for a focused review; use `lazy-review-work` for the
-  full five-agent review gate.
+  full review gate.
 - Use `lazy-new-run`, `lazy-resume`, and `lazy-status` to manage workflow run
   state rather than reconstructing it from memory.
 - Use `lazy-handoff` to package a session boundary for the next session, and

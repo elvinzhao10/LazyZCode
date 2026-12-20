@@ -94,6 +94,117 @@ else
     fail_case 'direct profile command exits zero'
 fi
 
+if python3 "$PROFILE" --mode direct --project-dir "$PROJECT" --plugin-data "$PLUGIN_DATA" \
+    --format zcode-workspace --request-server status-dashboard > "$TMP/workspace.json"; then
+    if python3 - "$TMP/workspace.json" "$PROJECT" "$TMP" <<'PY'
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+document = json.loads(Path(sys.argv[1]).read_text())
+servers = document["mcp"]["servers"]
+assert tuple(servers) == ("status-dashboard",)
+entry = servers["status-dashboard"]
+assert entry["cwd"] == entry["env"]["CWD"] == str(Path(sys.argv[2]).resolve())
+reply = subprocess.run([entry["command"], *entry["args"]], cwd=sys.argv[3],
+                       input="\n".join(json.dumps(request) for request in (
+                           {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                           {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+                               "name": "dashboard_service", "arguments": {
+                                   "action": "status", "project_id": "runtime-binding-probe"}}})) + "\n",
+                       env={"PATH": "/usr/bin:/bin", "HOME": os.environ["HOME"], **entry["env"]},
+                       text=True, capture_output=True, check=True, timeout=30)
+listing, status = map(json.loads, reply.stdout.splitlines())
+assert len(listing["result"]["tools"]) > 1
+assert any(tool["name"] == "dashboard_service" for tool in listing["result"]["tools"])
+assert "PROJECT_NOT_INITIALIZED" in status["error"]["message"], status
+PY
+    then pass_case 'ZCode workspace export launches just the selected dashboard MCP'; else fail_case 'ZCode workspace export content'; fi
+else
+    fail_case 'ZCode workspace export command'
+fi
+
+NODE_WITH_SPACES="$TMP/node runtime"
+ln -s "$(command -v node)" "$NODE_WITH_SPACES"
+if LAZYZCODE_NODE="$NODE_WITH_SPACES" python3 "$PROFILE" --mode direct --project-dir "$PROJECT" --plugin-data "$PLUGIN_DATA" \
+    --format zcode-workspace --request-server status-dashboard --dashboard-only > "$TMP/dashboard-only.json"; then
+    if python3 - "$TMP/dashboard-only.json" "$TMP" "$NODE_WITH_SPACES" <<'PY'
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+entry = json.loads(Path(sys.argv[1]).read_text())["mcp"]["servers"]["status-dashboard"]
+assert Path(entry["env"]["LAZYZCODE_PYTHON"]).is_absolute()
+assert entry["env"]["LAZYZCODE_NODE"] == str(Path(sys.argv[3]).absolute())
+requests = [
+    {"id": 1, "method": "tools/list"},
+    {"id": 2, "method": "tools/call", "params": {"name": "project", "arguments": {}}},
+    {"id": 3, "method": "project"},
+    {"id": 4, "method": "tools/call", "params": {"name": "dashboard_service", "arguments": {
+        "action": "status", "project_id": "python-binding-probe"}}},
+]
+reply = subprocess.run([entry["command"], *entry["args"]], cwd=sys.argv[2],
+                       input="".join(json.dumps({"jsonrpc": "2.0", **item}) + "\n" for item in requests),
+                       env={"PATH": "/usr/bin:/bin", "HOME": os.environ["HOME"],
+                            **entry["env"]}, text=True, capture_output=True, check=True, timeout=30)
+listing, hidden_tool, raw_method, status = map(json.loads, reply.stdout.splitlines())
+assert [tool["name"] for tool in listing["result"]["tools"]] == ["dashboard_service"]
+assert hidden_tool["error"]["code"] == raw_method["error"]["code"] == -32602
+assert "PROJECT_NOT_INITIALIZED" in status["error"]["message"], status
+assert not (Path(entry["cwd"]) / ".lazyzcode").exists()
+PY
+    then pass_case 'dashboard-only workspace exposes and dispatches only the lifecycle tool'; else fail_case 'dashboard-only workspace scope'; fi
+else
+    fail_case 'dashboard-only workspace export command'
+fi
+
+if LAZYZCODE_PYTHON="$TMP/missing-python" python3 "$PROFILE" --mode direct \
+    --project-dir "$PROJECT" --plugin-data "$PLUGIN_DATA" --format zcode-workspace \
+    --request-server status-dashboard > "$TMP/missing-python.out" 2> "$TMP/missing-python.err"; then
+    fail_case 'workspace export rejects an unavailable explicit Python override'
+elif [ "$?" -eq 2 ] && [ ! -s "$TMP/missing-python.out" ]; then
+    pass_case 'workspace export rejects an unavailable explicit Python override'
+else
+    fail_case 'workspace export rejects an unavailable explicit Python override'
+fi
+
+if LAZYZCODE_NODE="$TMP/missing-node" python3 "$PROFILE" --mode direct \
+    --project-dir "$PROJECT" --plugin-data "$PLUGIN_DATA" --format zcode-workspace \
+    --request-server status-dashboard > "$TMP/missing-node.out" 2> "$TMP/missing-node.err"; then
+    fail_case 'workspace export rejects an unavailable explicit Node override'
+elif [ "$?" -eq 2 ] && [ ! -s "$TMP/missing-node.out" ]; then
+    pass_case 'workspace export rejects an unavailable explicit Node override'
+else
+    fail_case 'workspace export rejects an unavailable explicit Node override'
+fi
+
+if LAZYZCODE_NODE="$TMP/missing-node" LAZYZCODE_PYTHON="$TMP/missing-python" python3 "$PROFILE" --mode direct \
+    --project-dir "$PROJECT" --plugin-data "$PLUGIN_DATA" > "$TMP/static-profile.out" \
+    && cmp -s "$DIRECT_OUT" "$TMP/static-profile.out"; then
+    pass_case 'ordinary profile rendering remains independent of runtime overrides'
+else
+    fail_case 'ordinary profile rendering remains independent of runtime overrides'
+fi
+
+if LAZYZCODE_NODE="$TMP/missing-node" LAZYZCODE_PYTHON="$TMP/missing-python" python3 "$PROFILE" --mode direct \
+    --project-dir "$PROJECT" --plugin-data "$PLUGIN_DATA" --format zcode-workspace \
+    --request-server run-ledger > "$TMP/ledger-workspace.json"; then
+    pass_case 'other workspace servers remain independent of dashboard runtime binding'
+else
+    fail_case 'other workspace servers remain independent of dashboard runtime binding'
+fi
+
+if python3 "$PROFILE" --mode direct --project-dir "$PROJECT" --plugin-data "$PLUGIN_DATA" \
+    --format zcode-workspace --request-server run-ledger --dashboard-only > "$TMP/dashboard-invalid.out" 2>"$TMP/dashboard-invalid.err"; then
+    fail_case 'dashboard-only rejects the wrong server'
+else
+    pass_case 'dashboard-only rejects the wrong server'
+fi
+
 if python3 "$PROFILE" --mode direct --project-dir "$PROJECT" --plugin-data "$PLUGIN_DATA" --request-server docs > "$TMP/deferred.out" 2> "$TMP/deferred.err"; then
     fail_case 'direct profile rejects docs request outside its mode'
 else

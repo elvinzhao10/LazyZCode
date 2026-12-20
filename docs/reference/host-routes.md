@@ -1,8 +1,18 @@
 # Host routes
 
-## v1.4.0 route and host readiness
+## 2.0.0 installation and upgrade checklist
 
-This guide describes the current v1.4.0 package for the ZCode host.
+1. Select the supported route for your installed ZCode client. Use official host documentation for account configuration.
+2. Select an explicitly supplied checksummed local candidate, or an immutable published release. Keep the previous package and its receipt for recovery.
+3. Follow the durable lifecycle and native plugin or connector instructions below for the selected host. Keep existing user configuration and project records.
+4. Start a fresh native session. Confirm the expected plugin or MCP connector is available. Open a disposable plan in the host browser using the returned local dashboard URL and access key.
+5. Confirm project identity and one real workflow. Package readiness, live connector discovery, hosted execution and native browser rendering are separate observations.
+
+
+
+## Native route and host readiness
+
+This guide describes the native package route for the ZCode host.
 Native-host readiness remains pending. The ZCode plugin marketplace route
 (`zcode-marketplace`) is the default full-plugin route. The
 `manual-skills-mcp-fallback` route is recovery-only and mutually exclusive

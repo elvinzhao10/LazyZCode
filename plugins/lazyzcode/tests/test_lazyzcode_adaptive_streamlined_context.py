@@ -53,7 +53,8 @@ def test_ordinary_requests_select_the_lowest_existing_workflow_without_commands(
     complex_decision = _run(project, complex_payload)
 
     assert simple["decision"]["mode"] == "direct"
-    assert simple["runtime"]["workflowSurfaces"] == []
+    assert "runtime" not in simple
+    assert "selection" not in simple
     assert complex_decision["decision"]["mode"] == "assisted"
     assert complex_decision["runtime"]["workflowSurfaces"] == []
     assert complex_decision["selection"]["workflowSurfaces"] == ["lazy-start-work"]
@@ -67,49 +68,24 @@ def test_inactive_packet_is_quiet_compact_and_keeps_decision_fields(
     project = _project(tmp_path)
 
     directive = _run(project, _payload(project, "Rename the local heading."))
-    assert {
-        "duplicateEvent": directive["duplicateEvent"],
-        "entryRoute": directive["entryRoute"],
-        "hostHookSupport": directive["hostHookSupport"],
-        "hostReadiness": directive["hostReadiness"],
-        "selection": directive["selection"],
-    } == {
-        "duplicateEvent": False,
-        "entryRoute": "explicit-start-work",
-        "hostHookSupport": "unavailable",
-        "hostReadiness": "pending",
-        "selection": {"workflowSurfaces": []},
-    }
-    compact_payload = json.loads(json.dumps(directive))
-    del compact_payload["decision"]["executionIntent"]
-    del compact_payload["snapshot"]["executionIntent"]
-    for field in (
-        "duplicateEvent",
-        "entryRoute",
-        "hostHookSupport",
-        "hostReadiness",
-        "selection",
-    ):
-        compact_payload.pop(field)
-    encoded = json.dumps(compact_payload, separators=(",", ":"), sort_keys=True).encode()
-
+    assert directive["entryRoute"] == "explicit-start-work"
+    assert directive["hostHookSupport"] == "unavailable"
+    assert directive["hostReadiness"] == "pending"
     assert directive["dispatched"] == "selected:host-unobserved"
-    assert directive["runtime"]["route"] == "selection-only"
-    assert directive["runtime"]["degraded"] is False
-    assert directive["runtime"]["workflowSurfaces"] == []
-    assert "explanation" not in directive
-    assert set(directive["decision"]) == {
-        "approval",
-        "executionIntent",
-        "explicitWorkflow",
-        "mode",
-        "responsibilities",
-        "stages",
-        "verificationLevel",
+    assert directive["persistence"] == "skipped:no-active-state"
+    assert directive["continuation"] == "new"
+    for field in ("duplicateEvent", "selection", "snapshot", "runtime", "explanation"):
+        assert field not in directive
+
+    assert directive["decision"] == {
+        "approval": {"requiredClasses": [], "status": "not-required"},
+        "executionIntent": "execute",
+        "explicitWorkflow": None,
+        "mode": "direct",
+        "stages": ["implement", "verify"],
+        "verificationLevel": "targeted",
     }
-    # v1.3.0 added the adaptive block (executionIntent and friends) to every
-    # directive, so the compact-packet budget vs the legacy eval fixture is
-    # 85 percent; the packet must still stay well under the legacy size.
+    encoded = json.dumps(directive, separators=(",", ":"), sort_keys=True).encode()
     assert len(encoded) < LEGACY_INACTIVE_PACKET.stat().st_size * 85 // 100
 
 

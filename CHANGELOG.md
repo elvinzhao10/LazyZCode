@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.0.0] — Release candidate
+
+- Visual project workspace for engineering, research and operations.
+- Adaptive native collaboration with structured, editable visualizations.
+- Updated setup, onboarding and release documentation.
+
+## [1.4.2] — Release candidate
+
+- Refined visual Canvas with editable metrics and multi-series trends.
+- Adaptive native collaboration and scoped verification; bounded worker observations.
+- Local release candidates pending publication.
+
 ## [1.4.1] — 2026-11-01
 
 Prepare the combined verification/history/scale release, align package/runtime versions, document current native app routes and preserve deferred live acceptance. ZCode uses its native marketplace/plugin route. Hooks are discovered from the plugin, require a new session, and preserve the host stop-continuation ceiling; project hooks are not a substitute.

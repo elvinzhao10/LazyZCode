@@ -75,3 +75,17 @@ test('restricted identities and malformed mutating input fail through the hook',
   const oversized = spawnSync('bash', [hook], { cwd, input: JSON.stringify({ ...write, padding: 'x'.repeat(1048576) }), encoding: 'utf8' });
   denied(oversized);
 });
+
+test('native camelCase events preserve role scope and resolve duplicate fields consistently', (t) => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'lazyzcode-native-hook-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const native = { toolName: 'Write', toolInput: { filePath: 'product.ts' } };
+  const allowed = callHook(cwd, native);
+  assert.equal(allowed.status, 0, allowed.stderr);
+  assert.equal(allowed.stdout, '');
+  denied(callHook(cwd, { ...native, agentType: 'lazyzcode-verifier' }));
+  denied(callHook(cwd, { ...native, tool_name: 'Edit' }));
+  denied(callHook(cwd, { ...native, tool_input: {} }));
+  denied(callHook(cwd, { ...native, toolInput: { filePath: '.env' } }));
+  assert.equal(callHook(cwd, { ...native, tool_name: 'Write', tool_input: native.toolInput }).status, 0);
+});

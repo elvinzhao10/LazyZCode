@@ -266,8 +266,8 @@ for value in values:
         if not os.path.isfile(os.path.join(child.path, "SKILL.md")):
             raise SystemExit(f"missing {child.name}/SKILL.md")
         count += 1
-if count != 19:
-    raise SystemExit(f"expected 19 skills, found {count}")
+if count != 20:
+    raise SystemExit(f"expected 20 skills, found {count}")
 print(f"{mode}: {count} skill(s)")
 PY
 ); then
@@ -322,7 +322,7 @@ import sys
 
 status = json.loads(sys.argv[1])
 assert status.get("schema_version") == 2
-assert status.get("version") == "1.4.1"
+assert status.get("version") == "2.0.0"
 assert status.get("package_readiness") == {"status": "ready", "scope": "package"}
 assert status.get("host_readiness") == {"status": "pending"}
 hosts = status.get("hosts")

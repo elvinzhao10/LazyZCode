@@ -6,26 +6,36 @@
 # Advisory only — ALWAYS exits 0.
 set -uo pipefail
 
-# --- Read event JSON from stdin defensively (cap input at 1 MiB) ---
-source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/bounded-input.bash"
-hook_read_input || exit 0
-INPUT_FILE="$HOOK_INPUT_FILE"
-
-python3 - "$INPUT_FILE" <<'PY'
+# Supply Python code separately so stdin remains the native hook event.
+IFS= read -r -d '' hook_code <<'PY' || true
 import datetime
 import glob
 import json
 import os
 import sys
 
-with open(sys.argv[1], encoding='utf-8', errors='replace') as handle:
-    try:
-        payload = json.loads(handle.read())
-    except (json.JSONDecodeError, UnicodeDecodeError, RecursionError):
-        raise SystemExit(0)
+limit = 1048576
+try:
+    raw = sys.stdin.buffer.read(limit + 1)
+except OSError:
+    print('{"error":"hook_input_unreadable"}', file=sys.stderr)
+    raise SystemExit(0)
+if len(raw) > limit:
+    print('{"error":"hook_input_too_large","limit_bytes":1048576}', file=sys.stderr)
+    raise SystemExit(0)
+try:
+    payload = json.loads(raw.decode('utf-8', errors='replace'))
+except (json.JSONDecodeError, RecursionError):
+    raise SystemExit(0)
 
 if not isinstance(payload, dict):
     raise SystemExit(0)
+
+for snake, camel in (('tool_name', 'toolName'), ('error_type', 'errorType')):
+    if camel in payload:
+        if snake in payload and payload[snake] != payload[camel]:
+            raise SystemExit(0)
+        payload[snake] = payload[camel]
 
 tool_name = payload.get('tool_name')
 if not isinstance(tool_name, str):
@@ -89,4 +99,5 @@ for run_dir in sorted(glob.glob(os.path.join(runs_dir, '*/'))):
 raise SystemExit(0)
 PY
 
+python3 -c "$hook_code"
 exit 0

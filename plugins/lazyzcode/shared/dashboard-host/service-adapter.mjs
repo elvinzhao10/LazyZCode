@@ -2,6 +2,7 @@ import { queryCheckpointHistory } from '../dashboard/ui/checkpoint-history.mjs';
 import { executeCommand, readInput } from './commands.mjs';
 import { collectPackageHealth } from '../dashboard/adapters/package-health.mjs';
 import { runtimeTelemetry, attachCostHistory } from '../dashboard/adapters/telemetry.mjs';
+import { readNativeWorkers } from '../dashboard/adapters/native-workers.mjs';
 import { capabilities } from './capabilities.mjs';
 import { safeRead, protectedServiceArtifact, ServiceError } from './service-files.mjs';
 import { projectSnapshot } from './trusted-projection.mjs';
@@ -12,6 +13,7 @@ import { executeProjectCommand, readProject, readProjectSource } from '../projec
 import { assessPlanTransition } from '../project/plans/lifecycle.mjs';
 import { collectLocalGitFacts } from '../project/git-observation/local.mjs';
 import { buildArtifactIndex } from '../project/artifacts/index.mjs';
+import { renderRegisteredPreview } from '../project/artifacts/registered-preview.mjs';
 import { renderArtifactPreview } from '../project/artifacts/preview.mjs';
 import { architectureFixture } from '../dashboard/ui/architecture-model.mjs';
 import { evidenceFixture } from '../dashboard/ui/evidence-model.mjs';
@@ -20,13 +22,17 @@ const packageMetadata = createRequire(import.meta.url)('../../tooling/package.js
 
 export const zcodeAuthority = Object.freeze({
   readProjectHealth: async () => collectPackageHealth({ runtime: 'LazyZCode', packageVersion: packageMetadata.version, capabilities }),
-  readProjectTelemetry: async (options, actor) => {
-    const project = await readProject({ projectRoot: options.projectRoot, projectId: options.projectId, actor });
+  readProjectTelemetry: async (options, actor, snapshot) => {
+    const project = snapshot ?? await readProject({ projectRoot: options.projectRoot, projectId: options.projectId, actor });
     let run = null; let error = null;
     try { if (options.runId) run = zcodeAuthority.project(await readInput(options)); }
     catch (failure) { error = failure.code ?? 'RUN_READ_FAILED'; }
-    return attachCostHistory(runtimeTelemetry(project, run, error), { runtime: 'LazyZCode',
-      readFile: (reference, limit) => safeRead(options.projectRoot, reference, limit) });
+    const [telemetry, nativeWorkers] = await Promise.all([
+      attachCostHistory(runtimeTelemetry(project, run, error), { runtime: 'LazyZCode',
+        readFile: (reference, limit) => safeRead(options.projectRoot, reference, limit) }),
+      readNativeWorkers(options.projectRoot, '.lazyzcode/native-subagent-events.jsonl', safeRead),
+    ]);
+    return { ...telemetry, native_workers: nativeWorkers };
   },
   read: readInput,
   execute: executeCommand,
@@ -56,8 +62,11 @@ export const zcodeAuthority = Object.freeze({
     const project = await readProject({ projectRoot: options.projectRoot, projectId: options.projectId, actor });
     return evidenceFixture({ index: await buildArtifactIndex(options.projectRoot, { snapshot: project }), snapshot: project });
   },
-  readProjectEvidencePreview: async (options, actor, artifactId) => {
+  readProjectEvidencePreview: async (options, actor, { artifact_id: artifactId, registered }) => {
     const project = await readProject({ projectRoot: options.projectRoot, projectId: options.projectId, actor });
+    if (registered) return renderRegisteredPreview(options.projectRoot, project, {
+      artifactId, safeRead, protectedPath: protectedServiceArtifact,
+    });
     const index = await buildArtifactIndex(options.projectRoot, { snapshot: project });
     const entry = index.entries.find(candidate => candidate.id === artifactId);
     if (!entry) throw new ServiceError('UNKNOWN_ARTIFACT', 404);

@@ -66,7 +66,7 @@ import sys
 root = os.path.realpath(sys.argv[1])
 failed = False
 
-EXPECTED_SKILLS = 19
+EXPECTED_SKILLS = 20
 EXPECTED_COMMANDS = 20
 EXPECTED_AGENTS = 13
 EXPECTED_HOOK_EVENTS = (
@@ -79,7 +79,7 @@ EXPECTED_HOOK_EVENTS = (
     "Stop",
 )
 EXPECTED_MCP_SERVERS = 6
-EXPECTED_VERSION = "1.4.1"
+EXPECTED_VERSION = "2.0.0"
 ZCODE_HOOK_EVENTS = set(EXPECTED_HOOK_EVENTS)
 
 def result(state, label, detail):

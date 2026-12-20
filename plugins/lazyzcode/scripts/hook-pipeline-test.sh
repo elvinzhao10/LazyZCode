@@ -16,7 +16,11 @@
 # Usage: bash hook-pipeline-test.sh
 set -uo pipefail
 
-CWD="${CWD:-$(pwd)}"
+if [ -z "${CWD:-}" ]; then
+    fixture_root=$(mktemp -d "${TMPDIR:-/tmp}/lazyzcode-hook-pipeline.XXXXXXXX") || exit 1
+    trap 'rm -rf -- "$fixture_root"' EXIT
+    CWD="$fixture_root"
+fi
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 FIXTURES="$PLUGIN_ROOT/tests/fixtures/hook-events"
 if [ ! -d "$PLUGIN_ROOT" ]; then
@@ -108,8 +112,9 @@ echo ""
 expect_stdout "SessionStart" "session-start.sh" "SessionStart.json" \
     'additionalContext.*(SESSIONSTART_READINESS|LazyZCode)' 0
 
-# 2. UserPromptSubmit — plain prompt without keywords or adaptive machinery output: silent.
-expect_stdout "UserPromptSubmit (plain)" "user-prompt-submit.sh" "UserPromptSubmit.json" "-" 0
+# 2. UserPromptSubmit — a plain prompt gets the advisory direct-route directive.
+expect_stdout "UserPromptSubmit (plain)" "user-prompt-submit.sh" "UserPromptSubmit.json" \
+    'additionalContext.*Adaptive intake directive.*mode.*direct' 0
 
 # 3. UserPromptSubmit — command keyword routes to the explicit entry command.
 KW_PAYLOAD='{"session_id":"'"$SESSION_ID"'","cwd":"'"$CWD"'","hook_event_name":"UserPromptSubmit","prompt":"run ultrawork on the auth flow"}'

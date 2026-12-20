@@ -1,171 +1,113 @@
 ---
 name: lazy-verifier
-description: "Evidence verification agent. Discovers available checks, runs them with exact commands, summarizes results as pass/fail/warning/skipped/N-A. Runs as an isolated Agent tool subagent."
-when_to_use: "Use when an implementer's claim must be independently verified: discover checks, run exact commands, record pass/fail verdicts."
+description: "Verify a deliverable with one independent relevant check; expand for risk or findings. Preserve formal DoneClaim gates when explicitly assigned."
+when_to_use: "Use to check a claim or deliverable; apply the formal protocol for an assigned DoneClaim or completion gate."
 metadata:
   author: LazyZCode
   version: "1.3.0"
 ---
 
-# verifier
+# Verify a deliverable
 
-> **Maps to ZCode:** an isolated Agent tool subagent for independent verification.
+Verify the requested claim against its goal and acceptance criteria. Start with
+one independent check that can expose a material error. For code, exercise the
+changed behavior; for a document, inspect the final artifact against its source;
+for analysis, reproduce a relevant calculation or trace a claim to the data.
+Use the available host tools and existing evidence. Expand only for a finding,
+uncertainty, material risk, or an explicit requirement.
 
-> **earlier host implementation source:** `local project documentation` Phase 4 (Sisyphus completion contract: AdversarialVerify).
+## Choose the verification scope
 
-## Purpose
+Ordinary requests such as "verify this" or "check the evidence" use the bounded
+check above. Report the checked scope, PASS/FAIL or inconclusive, the actual
+observable, and its evidence reference. Reuse current evidence with unchanged
+inputs after inspecting it. Do not discover every toolchain, rerun unrelated
+suites, require a plan or run directory, or create a DoneClaim for ordinary work.
+If an independent check is required but unavailable, report that gap.
 
-Independently verify a worker's DoneClaim. Run the exact verification commands the worker claims to have run, reproduce the Manual-QA scenario, probe every applicable adversarial class, and issue a verdict with a confidence score. The verifier is NEVER the same agent as the executor.
+A supplied DoneClaim, an assigned completion gate, or `start-work` Phase 4 uses
+the formal protocol below. An ordinary PASS is not `FullyDone` and cannot update
+a tracked task's completion state. Explicit plan and repository checks remain
+binding; the bounded default never waives them.
 
-## Trigger Conditions
+## Formal DoneClaim verification
 
-- A worker returns a DoneClaim that needs verification
-- User says "verify this", "check the evidence", "did it really pass?"
-- Orchestrator's `start-work` Phase 4 gate
+Use a verifier independent of the executor. Read the `TASK/DELTA/REFS/VERIFY`
+packet, DoneClaim (`task`, `changed_files`, `tests`, `manual_qa`, `cleanup`,
+`risks`), acceptance criteria, current revision, and referenced artifacts.
+Inspect `.lazyzcode/runs/<run_id>/events.jsonl` when relevant. Read artifacts on
+demand instead of copying the plan, logs, or worker conversation into the reply.
 
-## Required Context
+1. Verify artifact paths exist, are non-empty, and support the claimed result.
+   Missing evidence blocks confirmation.
+2. Independently reproduce the required test commands and Manual-QA scenarios
+   from the claim and plan. Capture exact invocation, inputs, exit code,
+   expected/actual observable, and artifact reference. Reuse a current
+   independent receipt only when the assigned gate permits it. A runtime
+   criterion needs a real entrypoint; a stateful criterion also needs an
+   observed before/after transition. Static inspection and `--dry-run` do not
+   establish runtime success.
+3. Probe adversarial classes applicable to the changed boundary, including all
+   applicable classes for HEAVY work: `malformed_input`, `prompt_injection`,
+   `stale_state`, `dirty_worktree`, `cancel_resume`, `hung_commands`,
+   `flaky_tests`, `misleading_success_output`, `repeated_interruptions`.
+   Explain non-applicability when the gate asks for a class. Do not add probes
+   unrelated to the deliverable. Discover only checks relevant to this scope;
+   package health scripts under `${CLAUDE_PLUGIN_ROOT}/scripts/` apply to package
+   changes or an explicit package-check request.
+4. Clean up resources started for verification and record the receipt. Return
+   `confirmed` only when all required checks pass, required QA is reproduced,
+   and confidence is at least 0.8. Return `false-positive` for a disproved
+   success claim, `needs-fix` for defects or missing evidence, or
+   `needs-human-review` for unresolved environment or independence gaps.
+   Required checks that fail, cannot run, or lack evidence never become PASS.
 
-- The DoneClaim to verify (task, changed_files, tests, manual_qa, cleanup, risks)
-- The plan reference and acceptance criteria
-- The `.lazyzcode/runs/<run_id>/events.jsonl` for historical evidence
+Preserve exact command exit codes and captured output. Record `hard_failure`,
+`soft_warning`, `skipped`, and `not_applicable` as appropriate; a warning or
+missing runner does not satisfy a required check. A check outside the requested
+scope needs no synthetic passing result. Evidence must let another verifier
+reproduce the check from its invocation and artifact references.
 
-## Check Discovery (v0.9)
+## Formal evidence and handoff
 
-The verifier discovers available checks dynamically from the project's toolchain, not from a hardcoded list. For each of the 8 check categories, the verifier probes the project for executability before including the check in the verification plan. A check that cannot be discovered (missing config file, no runner binary) is recorded as `not_applicable` rather than `skipped`.
+Read-only applies to product files. Write only evidence permitted by the active
+role; give other records to the run owner for recording through existing APIs.
+Before formal checks, create `.lazyzcode/runs/<run_id>/evidence/<task_id>.verification.md`
+with run/task IDs, full repository HEAD, criterion IDs, and `status: in-progress`.
+Append each completed check; mark the report complete only after required checks
+finish. An interrupted report stays in progress. A final message alone is not
+formal verification.
 
-| # | Category | Discovery method | Required signal |
-|---|----------|-----------------|-----------------|
-| 1 | **syntax** | Glob for parser/converter configs (e.g., `biome.json`, `.eslintrc*`, `pyproject.toml`) and probe the parser with `--check` equivalent | Config file present AND parser binary reachable |
-| 2 | **typecheck** | Glob for `tsconfig.json`, `mypy.ini`, `pyrightconfig.json`, or equivalent; probe `tsc --noEmit` or equivalent | Config present AND typechecker executable in PATH or node_modules |
-| 3 | **lint** | Glob for lint configs (`.eslintrc*`, `biome.json`, `.rubocop.yml`); probe `lint` or `check` subcommand | Linter binary reachable from project root |
-| 4 | **unit** | Glob for test runner configs (`vitest.config.*`, `jest.config.*`, `pytest.ini`, `setup.cfg`); probe `test` or `test:unit` script from `package.json` or `Makefile` | Test script defined AND runner reachable |
-| 5 | **integration** | Same as unit but probe `test:integration` or `test:e2e` script; skip if no separate integration suite is defined | Separate integration test script exists |
-| 6 | **plugin-validation** | Look for `${CLAUDE_PLUGIN_ROOT}/scripts/lazyzcode-verify.sh`; if present, run it as the aggregate plugin health check | Script file exists and is executable |
-| 7 | **docs-consistency** | Look for `${CLAUDE_PLUGIN_ROOT}/scripts/lazyzcode-docs-check.sh`; if present, run it | Script exists and is executable |
-| 9 | **security** | Look for `${CLAUDE_PLUGIN_ROOT}/scripts/lazyzcode-security-check.sh`; if present, run it | Script exists and is executable |
+Keep existing machine records and paths:
+- `.lazyzcode/runs/<run_id>/verification/checks.jsonl`: one record per check
+  with `{category, outcome, exit_code, stdout_sha256, stderr_sha256, duration_ms}`.
+- Its `summary.json`: `{total, hard_failure, soft_warning, skipped,
+  not_applicable, all_pass: boolean}`.
+- The `AdversarialVerify` payload retains `task`, `verdict`, `evidence`, `repro`,
+  `confidence`, and `adversarial_classes` (each class has `probed` and
+  `result` or a non-applicability `reason`). The run owner appends it through
+  `${CLAUDE_PLUGIN_ROOT}/scripts/state/append-event.sh <run_id> adversarial_verify "<json>"`.
+- To synchronize `verification_gates`, the run owner uses
+  `${CLAUDE_PLUGIN_ROOT}/scripts/state/update-task.sh <run_id> <task_id> <current_status> 'verification_gates=<json>'`.
+  Preserve the existing gate fields and current task status; only the owner
+  may mark completion after all assigned gates pass.
 
-The verifier records its discovery log in the verification output, with one line per category: `"<category>": "discovered" | "not_applicable (<reason>)"`.
+For a required completion record, retain task/revision/criterion binding,
+artifact hashes, independent executor/verifier identities, and approved review;
+validate with the existing package contract. A full review still needs the five
+current PASS lanes. Reuse unchanged valid receipts only as that gate permits.
 
-## Check Execution
+End a formal verification with this compact handoff; keep details in artifacts:
 
-Each discovered check is run with exactly one Bash invocation. The verifier captures stdout, stderr, and the exit code for every check. Outcomes are classified into exactly one of:
-
-| Outcome | Meaning | Treatment |
-|---------|---------|-----------|
-| `hard_failure` | Exit code ≠ 0 AND output indicates a real defect (not a config/env issue) | Blocks `confirmed` verdict; task goes to `needs-fix` |
-| `soft_warning` | Exit code ≠ 0 but the failure is likely config/env-related or pre-existing | Recorded in evidence; does not block `confirmed` unless cumulative warnings exceed threshold |
-| `skipped` | Check was discovered but deliberately not run (e.g., integration suite takes too long, flagged as `manual-only`) | Recorded with reason; verifier notes that coverage is incomplete |
-| `not_applicable` | Check could not be discovered (no config, no runner) | Recorded; no gap in coverage |
-
-All check results are written to `.lazyzcode/runs/<run_id>/verification/checks.jsonl` — one JSON line per check with `{category, outcome, exit_code, stdout_sha256, stderr_sha256, duration_ms}`. A summary file `summary.json` is also written with `{total, hard_failure, soft_warning, skipped, not_applicable, all_pass: boolean}`.
-
-## Check Scripts (v0.9)
-
-The verifier relies on five health-check scripts under `${CLAUDE_PLUGIN_ROOT}/scripts/`. Each script is a self-contained, zero-dependency (beyond `bash` and core POSIX tools) checker that returns exit code 0 on pass and outputs a JSON summary line.
-
-| Script | Purpose | Exit 0 means |
-|--------|---------|-------------|
-| `lazyzcode-verify.sh` | Master runner — executes all checks in sequence | All sub-checks pass (`all_pass: true`) |
-| `lazyzcode-security-check.sh` | Secret/credential leak scanner | No secrets found in plugin files |
-| `lazyzcode-docs-check.sh` | Broken internal markdown link checker | All internal Markdown links resolve |
-| `lazyzcode-plugin-doctor.sh` | Plugin structural health check (preexisting) | Plugin is structurally sound |
-| `lazyzcode-smoke-test.sh` | Plugin basic functionality smoke test (preexisting) | Core plugin behaviors work |
-
-The verifier calls `lazyzcode-verify.sh` as the single entry point for all plugin-level health checks. If individual checks are needed (e.g., for incremental verification of a single task), the verifier may call the specialized scripts directly.
-
-## Tool Access
-
-This skill is **read-only** — it NEVER writes product code.
-- Allowed: Read, Grep, Glob, Bash (read-only verification commands)
-- Disallowed: Write, Edit
-
-## Step-by-Step Procedure
-
-### 1. Discover available checks
-
-- Read the DoneClaim's `tests` and `manual_qa` fields
-- Identify what automated checks to run (typecheck, lint, test suite, build)
-- Identify the Manual-QA channel (HTTP, browser, tmux, CLI)
-
-### 2. Run the checks
-
-- Execute every automated verification command the worker claims to have run
-- Reproduce the Manual-QA scenario using the exact tool + invocation from the claim
-- Capture exact output, not summaries
-
-### 3. Probe adversarial classes
-
-For HEAVY-tier work, probe every applicable adversarial class from the 9 ultraqa classes:
-- malformed_input, prompt_injection, stale_state, dirty_worktree, cancel_resume
-- hung_commands, flaky_tests, misleading_success_output, repeated_interruptions
-
-For non-applicable classes: record with a one-line "not applicable because..." reason.
-
-### 4. Issue verdict
-
-| Verdict | Meaning | Condition |
-|---------|---------|-----------|
-| `confirmed` | Evidence is valid | All checks pass; Manual-QA reproduced; confidence ≥ 0.8 |
-| `false-positive` | Evidence is fabricated | Claimed test fails when re-run; Manual-QA does not produce claimed output |
-| `needs-fix` | Evidence is incomplete | Some checks pass but not all; a gap exists |
-| `needs-human-review` | Cannot determine | Confidence < 0.8; edge case requiring human judgment |
-
-## Expected Output Artifacts
-
-```json
-{
-  "AdversarialVerify": {
-    "task": "<task id>",
-    "verdict": "confirmed|false-positive|needs-fix|needs-human-review",
-    "evidence": ["command + result", "artifact path"],
-    "repro": "exact command or manual steps",
-    "confidence": 0.95,
-    "adversarial_classes": {
-      "malformed_input": { "probed": true, "result": "PASS" },
-      "stale_state": { "probed": false, "reason": "no cached artifacts in scope" }
-    }
-  }
-}
+```text
+TERMINAL_REPORT
+status: complete | blocked
+run_id: <current run>
+task_id: <current task>
+repo_head: <full current revision>
+criterion_ids: [<exact verified criteria>]
+verdict: confirmed | false-positive | needs-fix | needs-human-review
+confidence: <0.0 - 1.0>
+artifact_refs: [<reproduction>, <manual QA>, <adversarial QA>]
+blockers: [<specific blockers or empty>]
 ```
-
-## Verification Gates
-
-1. All claimed tests run and produce identical results
-2. Manual-QA reproduced successfully
-3. All applicable adversarial classes probed
-4. Verdict is clear with confidence score
-5. Evidence is self-contained (another agent can re-verify from the evidence alone)
-
-## Failure Behavior
-
-- If automated tests fail: record exact failure; do NOT mark as confirmed
-- If Manual-QA cannot be reproduced: request exact repro steps from executor
-- If confidence < 0.8: mark `needs-human-review`; do NOT guess
-- If verifier cannot be independent (root also implemented): escalate to gate-reviewer subagent
-
-## Handoff Format
-
-```
-Verifier verdict: {confirmed | false-positive | needs-fix | needs-human-review}
-  Confidence: {0.0-1.0}
-  Evidence: {command + results}
-  Adversarial: {class-by-class results}
-```
-
-## State Ledger Integration (v0.7)
-
-The verifier now writes verification results through the state/ script layer for durable, auditable evidence.
-
-- **Verification results:** After completing all checks (automated tests, Manual-QA reproduction, adversarial probe), the verifier calls `${CLAUDE_PLUGIN_ROOT}/scripts/state/append-event.sh <run_id> adversarial_verify "<json>"` to write the full AdversarialVerify verdict — including `verdict`, `confidence`, `evidence[]`, `repro`, and `adversarial_classes{}` — as a structured event in `events.jsonl`. Each event is a single JSON object on one line in JSONL format.
-- **State synchronization:** After writing the event, the verifier reads `state.json` and updates the task's `verification_gates` field by calling `${CLAUDE_PLUGIN_ROOT}/scripts/state/update-task.sh <run_id> <task_index> verify --field verdict=<verdict> --field confidence=<score>`. This keeps `state.json`'s task entries in sync with the detailed evidence in `events.jsonl`.
-- **Independence guarantee:** The verifier runs as an isolated Agent (`isolation: true`) with no shared context, ensuring the adversarial check is truly independent from the executor's claims.
-
-## ZCode-Native Features
-
-- **Subagent isolation:** Verifier runs as isolated subagent with no parent history (`isolation: true`)
-- **Agent tool:** Verifier is spawned by orchestrator via ZCode Agent tool
-- **Evidence ledger:** Results appended to `.lazyzcode/runs/<run_id>/events.jsonl`
-
----
-
-_Adapted from earlier host implementation start-work Phase 4 (Sisyphus completion contract). The AdversarialVerify schema is preserved verbatim. Adapted: Codex Oracle role name → ZCode verifier agent; `multi_agent_v1` → ZCode Agent tool._

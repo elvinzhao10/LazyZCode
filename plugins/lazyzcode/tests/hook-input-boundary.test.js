@@ -41,7 +41,7 @@ for (const [label, size, character] of [['large', 700000, 'x'], ['at-boundary', 
     assert.equal(events[0].tool, 'Read');
   });
 }
-const consumers = fs.readdirSync(hooks).filter(name => name.endsWith('.sh') && fs.readFileSync(path.join(hooks, name), 'utf8').includes('bounded-input.bash'));
+const consumers = ['post-tool-use.sh', 'post-tool-use-failure.sh', 'session-start.sh', 'stop-gate.sh', 'user-prompt-submit.sh'];
 for (const name of consumers) {
   test(`${name} rejects excess bytes before state changes`, (t) => {
     // Given: a valid oversized event and unchanged active state.
@@ -96,3 +96,36 @@ for (const name of ['lifecycle-event.js', 'permission-record.js'].filter(name =>
     assert.deepEqual(fs.readdirSync(path.join(cwd, stateName)), ['runs']);
   });
 }
+
+test('native post-tool aliases preserve the changed file and emit one ledger entry', (t) => {
+  const { cwd, run } = fixture(t);
+  const filePath = path.join(cwd, 'notes.md');
+  fs.writeFileSync(filePath, '# Meeting notes\n');
+  const result = invoke('post-tool-use.sh', cwd, JSON.stringify({ cwd, toolName: 'Edit', toolInput: { filePath } }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, '');
+  const events = fs.readFileSync(path.join(run, 'events.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].tool, 'Edit');
+  assert.deepEqual(events[0].files, [filePath]);
+});
+
+test('native post-tool failure aliases preserve advisory recovery status', (t) => {
+  const { cwd, run } = fixture(t);
+  const result = invoke('post-tool-use-failure.sh', cwd, JSON.stringify({
+    cwd, toolName: 'Read', error: 'Document read failed', errorType: 'EACCES',
+  }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, '');
+  const event = JSON.parse(fs.readFileSync(path.join(run, 'events.jsonl'), 'utf8'));
+  assert.equal(event.tool, 'Read');
+  assert.equal(event.status, 'failure');
+  assert.match(event.suggestion, /^ask-user:/);
+});
+
+test('native post-tool duplicate aliases must agree before logging tool evidence', (t) => {
+  const { cwd, run } = fixture(t);
+  const result = invoke('post-tool-use.sh', cwd, JSON.stringify({ cwd, toolName: 'Edit', tool_name: 'Read' }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(fs.readdirSync(run), ['state.json']);
+});

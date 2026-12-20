@@ -16,28 +16,37 @@ set -uo pipefail
 SCRIPT_DIR="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd -P -- "$SCRIPT_DIR/../.." && pwd -P)}"
 
-# --- Read event JSON from stdin defensively (cap input at 1 MiB) ---
-source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/bounded-input.bash"
-if ! hook_read_input; then
-    [ -n "${HOOK_INPUT_FILE:-}" ] || exit 0
-    # Preserve the host-specific malformed adaptive directive without retaining input.
-    printf '%s' '{' >"$HOOK_INPUT_FILE"
+# The Python program uses stdin for its source and fd 3 for the hook event.
+if ! { exec 3<&0; } 2>/dev/null; then
+    printf '%s\n' '{"error":"hook_input_unreadable"}' >&2
+    exec 3</dev/null
 fi
-INPUT_FILE="$HOOK_INPUT_FILE"
 
 NOTES="$(ADAPTIVE_RUNTIME="$PLUGIN_ROOT/tooling/lazyzcode_adaptive_runtime.py" \
 FRESHNESS_ENTRY="$PLUGIN_ROOT/scripts/runtime-freshness-entry.js" \
-python3 - "$INPUT_FILE" <<'PY'
+python3 -B - <<'PY'
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 
-with open(sys.argv[1], encoding='utf-8', errors='replace') as handle:
-    raw = handle.read()
-if len(raw) > 1024 * 1024:
-    raw = raw[:1024 * 1024]
+MAX_HOOK_INPUT_BYTES = 1024 * 1024
+try:
+    with os.fdopen(3, 'rb') as handle:
+        event = handle.read(MAX_HOOK_INPUT_BYTES + 1)
+except OSError:
+    print('{"error":"hook_input_unreadable"}', file=sys.stderr)
+    raw = '{'
+else:
+    if len(event) > MAX_HOOK_INPUT_BYTES:
+        print(json.dumps({
+            'error': 'hook_input_too_large', 'limit_bytes': MAX_HOOK_INPUT_BYTES,
+        }, separators=(',', ':')), file=sys.stderr)
+        raw = '{'
+    else:
+        raw = event.decode('utf-8', 'replace').replace('\r\n', '\n').replace('\r', '\n')
 
 notes = []
 
@@ -98,6 +107,44 @@ elif freshness is not None:
 freshness_entry = os.environ.get('FRESHNESS_ENTRY', '')
 adaptive_runtime = os.environ.get('ADAPTIVE_RUNTIME', '')
 
+class IntakeTimeout(Exception):
+    pass
+
+
+def expire_intake(_signum, _frame):
+    raise IntakeTimeout
+
+
+def build_intake(*, compact_direct=False):
+    if not adaptive_runtime or not os.path.isfile(adaptive_runtime):
+        return None
+    if not hasattr(signal, 'SIGALRM'):
+        argv = [sys.executable, adaptive_runtime]
+        if compact_direct:
+            argv.append('--compact-advisory')
+        output = run(argv, raw)
+        if output is None:
+            return None
+        try:
+            return json.loads(output)
+        except json.JSONDecodeError:
+            return output
+    sys.path.insert(0, os.path.dirname(adaptive_runtime))
+    previous_handler = signal.signal(signal.SIGALRM, expire_intake)
+    try:
+        signal.alarm(8)
+        from lazyzcode_adaptive_runtime import prompt_directive
+        # The standalone router capped the UTF-8 re-encoding of repaired input.
+        if '\ufffd' in raw and len(raw.encode('utf-8')) > MAX_HOOK_INPUT_BYTES:
+            return prompt_directive(None)
+        return prompt_directive(payload, compact_direct=compact_direct)
+    except (ImportError, OSError, ValueError, SyntaxError, RecursionError, IntakeTimeout):
+        return None
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous_handler)
+
+
 if freshness_json and freshness_entry and os.path.isfile(freshness_entry):
     result_text = run(['node', freshness_entry, 'resume'], freshness_json)
     if result_text is None:
@@ -119,22 +166,16 @@ if freshness_json and freshness_entry and os.path.isfile(freshness_entry):
         }
         add('[LazyZCode] Adaptive continuation rejected (' + blocked + '). '
             'Resume via /lazy-start-work with a fresh plan; do not continue stale work.')
-    elif adaptive_runtime and os.path.isfile(adaptive_runtime):
-        out = run(['python3', adaptive_runtime], raw)
-        if out:
-            try:
-                directive = json.loads(out)
-                directive['continuation'] = 'resumed'
-                directive['runtimeFreshness'] = result
-            except json.JSONDecodeError:
-                add(out)  # plain-text notice (e.g. secret redaction warning)
-elif adaptive_runtime and os.path.isfile(adaptive_runtime):
-    out = run(['python3', adaptive_runtime], raw)
-    if out:
-        try:
-            directive = json.loads(out)
-        except json.JSONDecodeError:
-            add(out)  # plain-text notice (e.g. secret redaction warning)
+    else:
+        directive = build_intake()
+        if isinstance(directive, dict):
+            directive['continuation'] = 'resumed'
+            directive['runtimeFreshness'] = result
+else:
+    directive = build_intake(compact_direct=not pressure and not freshness_json)
+
+if isinstance(directive, str):
+    add(directive)
 
 if isinstance(directive, dict):
     if directive.get('dispatched') == 'blocked:malformed-input':

@@ -2,7 +2,6 @@
 name: lazyzcode-context-indexer
 description: "Use when .lazyzcode/context/ must be built or refreshed: project map, discovered commands, and structure index. Do not use for product-code changes or plan review."
 color: cyan
-thoughtLevel: low
 tools: [Read, Bash, TaskOutput]
 ---
 
@@ -74,4 +73,4 @@ Return three file paths with sizes and entry counts.
 - **Bash (rg/grep/find)** for config discovery, entry point location, convention patterns.
 - **Read** for inspecting discovered files; **Write** for artifact generation when the runtime allowlist grants it, otherwise return artifact content inline for the dispatcher to persist.
 - No Agent tool — single-pass indexer; no Edit — fresh generation only.
-- **thoughtLevel: low** — fast, cheap context generation for large repos.
+- Model and reasoning effort inherit the parent session; a role label does not set a separate reasoning budget.
