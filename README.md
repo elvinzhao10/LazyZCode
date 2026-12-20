@@ -88,6 +88,10 @@ You can also use `/lazy-ulw-plan <goal>` and `/lazy-start-work <plan>` where you
 
 Use the supported ZCode desktop and its bundled CLI as the primary target; the two version numbers are independent. The selected model provider determines authentication and available tools. App capabilities vary by version and client. Use the [host guide for 2.0](docs/reference/host-status-2.0.0.md) for compatibility and setup. The local dashboard opens in the supported host browser or a same-machine browser.
 
+## Evaluation
+
+See the [2.0 professional-work evaluation](docs/reference/evaluation-2.0.0.md) for matched hosted results across 25 public GDPval briefs, including iterative audit, correction and an interactive handover. Native workers can improve output quality at additional latency and token cost, depending on the workload. The comparison was run in Kimi Code; host-specific acceptance remains in the host guide.
+
 ## Documentation
 
 - [Install and verify your integration](docs/03-install-and-host-verification.md)
