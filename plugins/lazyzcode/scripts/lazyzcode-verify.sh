@@ -94,9 +94,8 @@ cleanup_python_shim() {
 }
 trap cleanup_python_shim EXIT
 export LAZYZCODE_PYTHON="$PYTHON_BIN"
-printf '%s\n' \
-    '#!/usr/bin/env bash' \
-    'exec "${LAZYZCODE_PYTHON:?}" "$@"' >"$PYTHON_SHIM_DIR/python3"
+# Keep the test interpreter independent of the product's explicit runtime override.
+printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$PYTHON_BIN" >"$PYTHON_SHIM_DIR/python3"
 chmod 700 "$PYTHON_SHIM_DIR/python3"
 if [ ! -f "$PYTHON_SHIM_DIR/python3" ] || [ -L "$PYTHON_SHIM_DIR/python3" ]; then
     printf 'ERROR: LazyZCode could not prepare the selected Python interpreter.\n' >&2
