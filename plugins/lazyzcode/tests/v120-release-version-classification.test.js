@@ -23,7 +23,7 @@ function mutate(relativePath, transform) {
   return root;
 }
 
-test('v2.0.0 release versions are classified with one current root release note', () => {
+test('v2.0.1 release versions are classified with one current root release note', () => {
   assert.deepEqual(classify(ROOT).failures, []);
 });
 

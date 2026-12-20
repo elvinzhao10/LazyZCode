@@ -1,6 +1,6 @@
 # Technical architecture guide
 
-## Start here for 2.0.0
+## Start here for 2.0.1
 
 [Host versions and observed compatibility](reference/host-status-2.0.0.md).
 
@@ -15,7 +15,7 @@
 The sections below include architectural and historical references. The release notes identify the latest candidate and its validation boundary.
 
 
-The current package version is [v2.0.0](../RELEASE_NOTES.md). Package
+The current package version is [v2.0.1](../RELEASE_NOTES.md). Package
 verification and fresh native-host acceptance are separate. See the [2.0.0 host status](reference/host-status-2.0.0.md) for the observed integration boundary.
 
 This tree explains how LazyZCode is built. It is a source-reading guide, not

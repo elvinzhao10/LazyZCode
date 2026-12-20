@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "version": "2.0.0",
+  "version": "2.0.1",
   "identity": {
     "marketplace": "lazyzcode",
     "owner": "LazyZCode",
@@ -8,9 +8,9 @@
     "install_id": "lazyzcode@lazyzcode"
   },
   "artifacts": {
-    "marketplace.json": "13b2a51bf2fbacdc042d9f96329f72cb1745c4c5d2c00beaea1ec5dc2e476eef",
-    "plugins/marketplace.json": "5ff7bf6ce02857a9a2bb2ef818b79b8c80b6aad507fd13507b5ac8799d51343b",
-    "plugins/lazyzcode/.zcode-plugin/plugin.json": "4b517e791ddee2910012714d139c2ba92063a7bf99385d29931150426e6e2963"
+    "marketplace.json": "33f479c997590eb9f1547ba22822dda90db433b754025addec3d31971df6c4a4",
+    "plugins/marketplace.json": "c4dd18ef4e161805af258fa1b2787b41dd672ed573b7885549694dba734de6c5",
+    "plugins/lazyzcode/.zcode-plugin/plugin.json": "ba15d648e2373ca97871f20aa570470b5efe40edd2cc980a91663c42ae08d53f"
   },
   "payload": {
     "method": "Deterministic inventory: walk each payload root (skills, commands, agents, hooks, mcp) recursively from the plugin root; reject symlinks and non-regular files; skip entries named .gitkeep, __pycache__ directories, and .pyc bytecode; include only regular files with st_nlink == 1. Record {path, sha256} per file with the POSIX path relative to plugins/lazyzcode and sha256 over the file bytes. Append policy.files entries the same way. Sort records byte-wise (Buffer.compare) by path. file_count is the record count; inventory_sha256 is the SHA-256 of the UTF-8 JSON serialization of the sorted record array (JSON.stringify with default separators, no whitespace, insertion order = sorted path order).",
@@ -25,7 +25,7 @@
       ".mcp.json"
     ],
     "file_count": 77,
-    "inventory_sha256": "6b8083fd94661867bcfb4b9d0a6dfe7236064d7b331b5691068782e8fa0c22e0"
+    "inventory_sha256": "0ae59076e13607d726bb6537e606c3d959c9343720e3efbb2b2035729856f84a"
   },
   "default_routes": {
     "zcode": "zcode-marketplace",
